@@ -1922,9 +1922,7 @@ html.dark .surface-wash {
   --plan-mastery-stroke: var(--tf-gold);
   --plan-mastery-accent: var(--tf-gold);
 }
-.tf-plan-diamond { width: 24px; height: 24px; }
-.tf-plan-diamond--core { fill: var(--plan-prep-fill); stroke: var(--plan-prep-stroke); }
-.tf-plan-diamond--exam { fill: var(--plan-mastery-fill); stroke: var(--plan-mastery-stroke); }
+.tf-plan-diamond.tf-plan-diamond { width: 28px; height: 28px; flex-shrink: 0; }
 .tf-plan-accent--core { background: var(--plan-prep-accent); }
 .tf-plan-accent--exam { background: var(--plan-mastery-accent); }
 .tf-responsive-sheet.tf-plan-sheet { overflow: hidden; }
@@ -1939,4 +1937,52 @@ html.dark .surface-wash {
   }
   .tf-swipe-carousel *, .tf-plan-sheet * { animation: none; transition: none; }
   .tf-carousel-track { scroll-behavior: auto; overflow-x: hidden; }
+}
+
+/* Editorial roles reuse brand colours. No decorative glow blobs or global type changes. */
+:root {
+  --editorial-art-canvas: color-mix(in srgb, var(--sand) 32%, var(--card));
+  --editorial-wash: linear-gradient(145deg, var(--background), color-mix(in srgb, var(--accent) 7%, var(--background)));
+  --editorial-art-shadow: 0 18px 40px -24px color-mix(in srgb, var(--tf-navy) 28%, transparent);
+  --editorial-art-ring: color-mix(in srgb, var(--accent) 26%, var(--border));
+  --editorial-pill-bg: color-mix(in srgb, var(--accent) 9%, var(--card));
+  --editorial-pill-ink: var(--accent-on-sand);
+  --editorial-card-rim: linear-gradient(90deg, var(--border), var(--accent), var(--border));
+  --editorial-sanctuary: linear-gradient(110deg, var(--tf-navy), color-mix(in srgb, var(--tf-navy) 94%, var(--tf-gold-bright)));
+  --editorial-sanctuary-ink: var(--tf-cream);
+  --editorial-cream-button: var(--tf-cream);
+  --editorial-cream-button-ink: var(--tf-navy);
+  --editorial-cream-button-hover: var(--tf-sand-chip);
+  --editorial-offer-bg: var(--tf-navy);
+  --editorial-offer-ink: var(--tf-gold-bright);
+  --editorial-plan-shadow: 0 8px 24px -16px color-mix(in srgb, var(--accent) 45%, transparent);
+  --editorial-logo-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 4px 12px -4px color-mix(in srgb, var(--tf-navy) 20%, transparent);
+  --plan-jewel-light: var(--tf-cream);
+  --plan-jewel-dark: var(--tf-navy);
+}
+.dark {
+  --editorial-art-canvas: color-mix(in srgb, var(--accent) 5%, var(--card));
+  --editorial-art-shadow: 0 18px 40px -24px color-mix(in srgb, var(--tf-ink-dark) 80%, transparent);
+}
+.tf-logo-seal { box-shadow: var(--editorial-logo-shadow); }
+.tf-editorial-landing { letter-spacing: 0; }
+.tf-editorial-landing :is(h1, h2, h3, .font-display) { letter-spacing: 0; }
+.tf-editorial-landing .tf-editorial-title { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: 0; }
+.tf-editorial-ambient-light { background: var(--editorial-wash); }
+.tf-art-frame { border: 1px solid var(--editorial-art-ring); border-radius: 20px; background: var(--card); box-shadow: var(--editorial-art-shadow); }
+.tf-pill-editorial { border: 1px solid var(--editorial-art-ring); border-radius: 8px; background: var(--editorial-pill-bg); color: var(--editorial-pill-ink); padding: 8px 10px; }
+.tf-card-rim { position: relative; overflow: hidden; }
+.tf-card-rim::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--editorial-card-rim); }
+.tf-editorial-process > li { border-top-style: dashed; }
+.tf-editorial-plan--core { border-color: var(--accent); box-shadow: var(--editorial-plan-shadow); }
+.tf-editorial-plan--exam { border-color: var(--plan-mastery-accent); }
+.tf-founding-offer { border-radius: 8px; background: var(--editorial-offer-bg); color: var(--editorial-offer-ink); }
+.tf-editorial-academic { background: var(--editorial-wash); }
+.tf-editorial-sanctuary { background: var(--editorial-sanctuary); color: var(--editorial-sanctuary-ink); }
+.tf-editorial-cream-button { background: var(--editorial-cream-button); color: var(--editorial-cream-button-ink); border: 1px solid var(--tf-gold-bright); }
+.tf-editorial-cream-button:hover { background: var(--editorial-cream-button-hover); }
+.tf-editorial-primary { box-shadow: var(--editorial-plan-shadow); }
+.tf-editorial-landing .tf-carousel-slide { border-color: var(--editorial-art-ring); box-shadow: var(--editorial-art-shadow); }
+@media (prefers-reduced-motion: reduce) {
+  .tf-editorial-landing *, .tf-logo-seal, .tf-plan-diamond { animation: none; transition: none; }
 }

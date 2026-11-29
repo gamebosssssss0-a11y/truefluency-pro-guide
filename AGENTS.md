@@ -42,3 +42,5 @@
 - Render plan indicators at screen-owned Home/Account and public plan-card placements, never in HeaderLogo; this prevents diamonds leaking into every study screen.
 - Keep public plan previews on the sign-up path and Free previews non-billable; previewing never changes entitlements or cancels an active subscription.
 - Reduced-motion carousels swap one visible slide instantly while retaining dots, arrows and direction-locked swipes; shared sheet motion lives in global CSS so consumers cannot override geometry.
+- Keep editorial styling scoped to landing surfaces, plan previews and insignia; this prevents public-page typography and accents changing study screens.
+- Derive advertised discount percentages in the browser-safe plan-offer module from shared prices, and show founding badges only on public previews; billing quotes remain authoritative for account previews.

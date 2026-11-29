@@ -1,5 +1,12 @@
 # Requested hardening
 
+## Editorial landing refinement
+
+- [ ] Refine landing colour hierarchy, typography, value cards, process, showcase, academic fit and final action.
+- [ ] Add faceted plan insignia, restrained logo bevel, and matching plan previews without billing changes.
+- [ ] Derive founding-offer percentage from shared prices and verify mobile, desktop, themes, motion and public signup.
+
+
 - [x] Compact history cards and explicit conversation continuation; preserve reading position during streaming.
 - [x] Bounded scrolling, logical Back destinations, stable pre-mounted root swipe geometry.
 - [x] Paused Tutor question handover and seamless grounded document-to-chat transition.

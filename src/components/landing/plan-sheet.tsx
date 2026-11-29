@@ -6,6 +6,12 @@ import {
 } from "@/lib/entitlements";
 import { SwipeCarousel, type Slide } from "./swipe-carousel";
 import { ExplanationArt, LimitArt } from "./illustrations";
+import { PlanStatusDiamond } from "@/components/plan-status-diamond";
+import { FOUNDING_DISCOUNT_PERCENT } from "@/lib/plan-offer";
+
+export function FoundingOfferBadge() {
+  return <span className="tf-founding-offer mb-4 inline-flex max-w-full flex-wrap items-center gap-x-1 px-3 py-2 text-xs font-medium">Founding student offer{FOUNDING_DISCOUNT_PERCENT !== null ? <span> · {FOUNDING_DISCOUNT_PERCENT}% off first 30 days</span> : null}</span>;
+}
 
 export type LandingPlan = "free" | "core" | "exam";
 
@@ -55,10 +61,11 @@ export function PlanSheet({ plan, onOpenChange, onContinue, audience = "public",
         {info && plan ? (
           <>
             <SheetHeader className="shrink-0 text-left">
-              <SheetTitle className="font-display">{info.name}</SheetTitle>
+              <SheetTitle className="flex items-center gap-2 font-display"><PlanStatusDiamond tier={plan} />{info.name}</SheetTitle>
               <SheetDescription className="tabular-nums">
                 <span className="text-base font-semibold text-foreground">{price ?? info.price}</span> · {priceNote ?? info.priceNote}
               </SheetDescription>
+              {audience === "public" && plan === "core" ? <FoundingOfferBadge /> : null}
             </SheetHeader>
             <div className="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1">
               <SwipeCarousel slides={SLIDES[plan]} key={plan} label={`What ${info.name} includes`} />

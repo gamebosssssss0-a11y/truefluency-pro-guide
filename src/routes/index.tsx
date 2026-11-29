@@ -60,13 +60,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "AI-powered past-paper predictions, mock tests, study plans and CGPA tools for University of Ibadan students.",
+          "Turn your lecture notes into mock tests, explanations and flashcards. Study with TrueFluency Pro’s CGPA tools for University of Ibadan students.",
       },
       { property: "og:title", content: "TrueFluency Pro: AI Exam Prep for UI Students" },
       {
         property: "og:description",
         content:
-          "AI-powered past-paper predictions, mock tests, study plans and CGPA tools for University of Ibadan students.",
+          "Turn your lecture notes into mock tests, explanations and flashcards. Study with TrueFluency Pro’s CGPA tools for University of Ibadan students.",
       },
       { property: "og:url", content: "https://truefluency.app/" },
       { property: "og:type", content: "website" },

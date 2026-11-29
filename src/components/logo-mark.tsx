@@ -31,7 +31,7 @@ export function LogoMark({
       alt=""
       aria-hidden="true"
       className={
-        (plain ? "" : "shrink-0 overflow-hidden rounded-[22%] ") +
+        (plain ? "" : "tf-logo-seal shrink-0 overflow-hidden rounded-[22%] ") +
         (className ?? "h-7 w-7")
       }
       style={{ objectFit: "cover" }}
