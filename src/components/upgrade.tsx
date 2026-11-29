@@ -415,7 +415,7 @@ export function UpgradeScreen() {
             </Button>
             <div className="mt-3 space-y-3">
               {(["core", "exam"] as BillingPlan[]).filter((plan) => plan !== activePlan).map((plan) => (
-                <button key={plan} type="button" aria-pressed={selectedPlan === plan} onClick={() => { setPreviewPlan(plan); }} className={`relative w-full overflow-hidden rounded-3xl border-2 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${plan === "exam" ? "border-accent bg-primary text-primary-foreground" : "border-accent/50 bg-card"}`}>
+                <Button key={plan} type="button" variant="ghost" aria-pressed={selectedPlan === plan} onClick={() => setPreviewPlan(plan)} className={`relative block h-auto w-full overflow-hidden whitespace-normal rounded-3xl border-2 p-5 text-left font-normal shadow-sm transition hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none ${plan === "exam" ? "border-accent bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground" : "border-accent/50 bg-card hover:bg-card"}`}>
                   <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${plan === "exam" ? "bg-accent text-accent-foreground" : "bg-accent/15 text-accent-ink"}`}>{plan === "exam" ? "Maximum power" : foundingOpen ? "Introductory price" : "Everyday study"}</span>
                   <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
                     <h2 className="font-display text-2xl font-bold">TrueFluency {planName(plan)}</h2>
@@ -428,7 +428,7 @@ export function UpgradeScreen() {
                   </p>
                   <ul className={`mt-3 space-y-1.5 text-xs ${plan === "exam" ? "text-primary-foreground/90" : "text-foreground"}`}>{PLAN_FEATURES[plan].map((line) => <li key={line} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" /><span>{line}</span></li>)}</ul>
                   <span className={`mt-4 flex min-h-11 w-full items-center justify-center rounded-xl text-sm font-semibold ${plan === "exam" ? "bg-accent text-accent-foreground" : "bg-primary text-primary-foreground"}`}>Choose {planName(plan)}</span>
-                </button>
+                </Button>
               ))}
             </div>
             <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">{EVERY_PLAN_LINE}</p>

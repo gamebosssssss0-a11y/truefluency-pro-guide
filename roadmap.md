@@ -32,9 +32,10 @@
 
 # Plan previews and status polish
 
-- [ ] Reuse three-slide plan sheets before logged-in paid review; keep Free non-billable and preserve live quotes.
-- [ ] Add static accessible paid-plan diamonds only on Home, Account and landing plan cards.
-- [ ] Add landing plan accents without replacing existing cards or showcase.
-- [ ] Make plan/showcase carousels and shared sheets instant under reduced motion.
-- [ ] Verify phone-width layouts, contrast, regressions and authenticated review if a session is available.
+- [x] Reuse three-slide plan sheets before logged-in paid review; keep Free non-billable and preserve live quotes.
+- [x] Add static accessible paid-plan diamonds only on Home, Account and landing plan cards.
+- [x] Add landing plan accents without replacing existing cards or showcase.
+- [x] Make plan/showcase carousels and shared sheets instant under reduced motion.
+- [x] Verify 360/390/430px layouts in both themes and motion preferences, desktop sheets, 44px controls, contrast, grayscale/deuteranopia separation, public Continue, and 61 existing regression tests.
+- [ ] Authenticated Home/Account and paid-review verification: user-managed Supabase cannot supply an authorized test session.
 - [ ] Real physical-phone verification: unavailable in this environment; owner must check on a device.
