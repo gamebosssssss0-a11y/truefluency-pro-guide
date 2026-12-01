@@ -2,9 +2,10 @@
 
 ## Editorial landing refinement
 
-- [ ] Refine landing colour hierarchy, typography, value cards, process, showcase, academic fit and final action.
-- [ ] Add faceted plan insignia, restrained logo bevel, and matching plan previews without billing changes.
-- [ ] Derive founding-offer percentage from shared prices and verify mobile, desktop, themes, motion and public signup.
+- [x] Refine landing colour hierarchy, typography, value cards, process, showcase, academic fit and final action.
+- [x] Add faceted plan insignia, restrained logo bevel, and matching plan previews without billing changes.
+- [x] Derive founding-offer percentage from shared prices; 42 unit tests and 47 regression checks passed. Public plan previews and signup checked at 360/390/1280px, both themes and motion preferences; badge/button contrast measured above AA.
+- [ ] Signed-in Home/Account and paid-review verification: user-managed authentication cannot supply an authorized test session.
 
 
 - [x] Compact history cards and explicit conversation continuation; preserve reading position during streaming.

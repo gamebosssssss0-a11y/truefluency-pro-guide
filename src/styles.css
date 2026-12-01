@@ -1968,6 +1968,12 @@ html.dark .surface-wash {
 .tf-editorial-landing { letter-spacing: 0; }
 .tf-editorial-landing :is(h1, h2, h3, .font-display) { letter-spacing: 0; }
 .tf-editorial-landing .tf-editorial-title { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: 0; }
+.tf-editorial-landing h1.tf-editorial-title { font-size: 36px; line-height: 1.1; }
+.tf-editorial-landing h2.tf-editorial-title { font-size: 30px; line-height: 1.2; }
+@media (min-width: 768px) {
+  .tf-editorial-landing h1.tf-editorial-title { font-size: 56px; }
+  .tf-editorial-landing .tf-editorial-sanctuary h2.tf-editorial-title { font-size: 38px; }
+}
 .tf-editorial-ambient-light { background: var(--editorial-wash); }
 .tf-art-frame { border: 1px solid var(--editorial-art-ring); border-radius: 20px; background: var(--card); box-shadow: var(--editorial-art-shadow); }
 .tf-pill-editorial { border: 1px solid var(--editorial-art-ring); border-radius: 8px; background: var(--editorial-pill-bg); color: var(--editorial-pill-ink); padding: 8px 10px; }
