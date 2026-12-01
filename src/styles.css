@@ -1893,17 +1893,48 @@ html.dark .surface-wash {
   .tf-radar-ring { animation: none; opacity: 0.5; }
 }
 
-/* Landing illustrations: soft optional motion, off under reduced motion. */
+/* Landing illustrations: pause outside clipped visibility and in background tabs. */
+:root {
+  --illustration-gold-radiance: drop-shadow(0 0 4px var(--accent));
+}
 @keyframes tf-ill-flow { to { stroke-dashoffset: -18; } }
 @keyframes tf-ill-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes tf-ill-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@keyframes tf-ill-needle { from { transform: rotate(-60deg); } to { transform: rotate(0deg); } }
+@keyframes tf-ill-needle {
+  0% { transform: rotate(-60deg); }
+  72% { transform: rotate(0deg); }
+  82% { transform: rotate(0.4deg); }
+  92% { transform: rotate(-0.4deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes tf-ill-travel {
+  0% { transform: translateX(0); opacity: 0; }
+  15%, 80% { opacity: 0.8; }
+  100% { transform: translateX(36px); opacity: 0; }
+}
+@keyframes tf-ill-option-pulse { 0%, 100% { stroke-opacity: 0.12; } 50% { stroke-opacity: 0.4; } }
+@keyframes tf-ill-shimmer { from { transform: translateY(0); } to { transform: translateY(54px); } }
+@keyframes tf-ill-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.06; } 50% { transform: scaleX(1.06); opacity: 0.035; } }
+@keyframes tf-ill-flip { 0%, 70%, 100% { transform: rotate(0); } 82% { transform: rotate(6deg); } 92% { transform: rotate(-2deg); } }
 .tf-ill-flow { animation: tf-ill-flow 1.6s linear infinite; }
 .tf-ill-pulse { animation: tf-ill-pulse 2.4s ease-in-out infinite; }
 .tf-ill-float { animation: tf-ill-float 4s ease-in-out infinite; }
-.tf-ill-needle { animation: tf-ill-needle 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.tf-ill-needle { animation: tf-ill-needle 1.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.tf-ill-traveller { animation: tf-ill-travel 2.8s linear infinite; }
+.tf-ill-traveller--second { animation-delay: -1.4s; }
+.tf-ill-option-pulse { animation: tf-ill-option-pulse 3.6s ease-in-out infinite; }
+.tf-ill-shimmer { animation: tf-ill-shimmer 1.6s ease-in-out both; }
+.tf-ill-saved-dot { animation: tf-ill-pulse 3.6s ease-in-out infinite; }
+.tf-ill-float-shadow { transform-origin: 182px 168px; animation: tf-ill-shadow 4s ease-in-out infinite; }
+.tf-ill-flip-cue { transform-origin: 198px 176px; animation: tf-ill-flip 4.8s ease-in-out infinite; }
+.tf-ill-gold-radiance { filter: var(--illustration-gold-radiance); }
+.tf-ill-numerals { font-variant-numeric: tabular-nums; }
+.tf-ill-frame [class*="tf-ill-"] { animation-play-state: paused; }
+.tf-ill-frame[data-motion="running"] [class*="tf-ill-"] { animation-play-state: running; }
 @media (prefers-reduced-motion: reduce) {
-  .tf-ill-flow, .tf-ill-pulse, .tf-ill-float, .tf-ill-needle { animation: none; }
+  .tf-ill-frame [class*="tf-ill-"] { animation: none !important; }
+  .tf-ill-traveller { opacity: 0.65; }
+  .tf-ill-traveller--second { transform: translateX(20px); }
 }
 
 /* Scoped plan accents: keep the base brand unchanged. Dark-gold ink makes

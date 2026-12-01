@@ -1,5 +1,11 @@
 # Requested hardening
 
+## Illustration craft upgrades
+
+- [x] Add the five requested sets of micro-details without changing illustration composition or existing tokens.
+- [x] Gate illustration motion by clipped visibility and document visibility, with static reduced-motion fallbacks.
+- [ ] Verify all five illustrations at 360px, reduced-motion and off-screen pauses; run relevant regression checks.
+
 ## Editorial landing refinement
 
 - [x] Refine landing colour hierarchy, typography, value cards, process, showcase, academic fit and final action.
