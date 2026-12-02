@@ -107,9 +107,13 @@ export function nextChatReset(now: Date = new Date()): Date {
   return new Date(chatWindowStart(now).getTime() + 4 * 60 * 60 * 1000);
 }
 
-/** Tutor mode (an explanation after every answer) is paid-only: Core, Exam and the Core trial. Unknown plan = locked. */
+/** Free students get this many Tutor sessions a day. The SERVER enforces it (backend tutor_limit.py): this number is only shown on screen. */
+export const FREE_TUTOR_PER_DAY = 2;
+
+/** May this plan CHOOSE Tutor mode (an explanation after every answer)? Every known plan may: Free is limited to FREE_TUTOR_PER_DAY a day by the server,
+ *  Core, Exam and the Core trial have no Tutor limit. An unknown plan (still loading) is treated as not yet chosen. */
 export function canUseTutorMode(tier?: string | null): boolean {
-  return tier === "core" || tier === "exam" || tier === "trial";
+  return tier === "free" || tier === "core" || tier === "exam" || tier === "trial";
 }
 
 export const FREE_MAX_QUESTIONS = 30;
