@@ -392,7 +392,7 @@ export function UpgradeScreen() {
                   <li>{FREE_DAILY_LIMITS.mock_sets} mock sets per day</li>
                   <li>{FREE_MAX_QUESTIONS} questions per set</li>
                   <li>Balanced difficulty</li>
-                  <li>Tutor mode requires Prep or Mastery</li>
+                  <li>2 Tutor sessions per day (no limit on Prep or Mastery)</li>
                   <li>No “why” explanations in the final review</li>
                   <li>No peer-save</li>
                   <li>{filesLine("free")}</li>

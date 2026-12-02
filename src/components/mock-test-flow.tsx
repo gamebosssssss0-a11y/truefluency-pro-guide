@@ -15,9 +15,9 @@ import { timelineDefaults } from "@/lib/personalization";
 import { listMaterialsForCourse, type CourseMaterial } from "@/lib/course-materials";
 import { SourcePicker } from "@/components/source-picker";
 import { apiSource, pickSource, readSourceChoice, useSourceChoice } from "@/lib/material-pick";
-import { canUseTutorMode, maxSourceFiles } from "@/lib/entitlements";
+import { canUseTutorMode, FREE_TUTOR_PER_DAY, maxSourceFiles } from "@/lib/entitlements";
 import { STUDY_QUOTES } from "@/lib/study-quotes";
-import { findResumableMockJob, generateMock, submitResults, TutorLimitError } from "@/lib/backend-api";
+import { findResumableMockJob, generateMock, getTutorStatus, submitResults, TutorLimitError, type TutorStatus } from "@/lib/backend-api";
 import { consumeFeatureQuota } from "@/lib/entitlements.functions";
 import { FREE_MAX_QUESTIONS, PAID_MAX_QUESTIONS, EXAM_MAX_QUESTIONS, type QuotaVerdict } from "@/lib/entitlements";
 import { PaywallNotice } from "@/components/paywall-notice";
@@ -614,10 +614,20 @@ export function MockConfigScreen() {
   const [count, setCount] = useState(initialCount);
   const [minutes, setMinutes] = useState(initial?.minutes ?? defaultMinutesForCount(initialCount));
   const [difficulty, setDifficulty] = useState<Difficulty>(initial?.difficulty ?? "balanced");
+  // Tutor is open to every known plan; Free gets FREE_TUTOR_PER_DAY sessions a day and the SERVER counts them. Until the plan has loaded the picker waits (Exam mode).
   const tutorLocked = !canUseTutorMode(access?.tier);
   const [mode, setMode] = useState<MockMode>(initial?.mode ?? "exam");
-  // Tutor mode is paid-only: Free (or a plan that hasn't loaded) always practises in Exam mode.
+  const [tutorStatus, setTutorStatus] = useState<TutorStatus | null>(null);
   useEffect(() => { if (tutorLocked) setMode("exam"); }, [tutorLocked]);
+  useEffect(() => {
+    if (access?.tier !== "free") { setTutorStatus(null); return; }
+    let live = true;
+    void getTutorStatus().then((s) => { if (live) setTutorStatus(s); });
+    return () => { live = false; };
+  }, [access?.tier]);
+  const freeTutorLeft = access?.tier === "free" && tutorStatus?.counting ? tutorStatus.remaining : null;
+  const freeTutorUsedUp = freeTutorLeft !== null && freeTutorLeft <= 0;
+  useEffect(() => { if (freeTutorUsedUp) setMode("exam"); }, [freeTutorUsedUp]);
   const mockLimit = access?.dailyLimits.mock_sets ?? null;
   const mocksUsedToday = access?.usageToday.mock_sets ?? 0;
   const mockCapReached = !!access && mockLimit !== null && mocksUsedToday >= mockLimit;
@@ -808,8 +818,12 @@ export function MockConfigScreen() {
                   key: "tutor",
                   title: "Tutor",
                   detail: tutorLocked
-                    ? "Instant step-by-step guidance after each question. Unlocked on Prep & Mastery plans."
-                    : "See an explanation after each answer.",
+                    ? "See an explanation after each answer."
+                    : access?.tier === "free"
+                      ? freeTutorUsedUp
+                        ? `You've used today's ${FREE_TUTOR_PER_DAY} Tutor sessions. Exam mode is still open, and Tutor refills tomorrow.`
+                        : `See an explanation after each answer. Free includes ${FREE_TUTOR_PER_DAY} Tutor sessions a day${freeTutorLeft !== null ? ` (${freeTutorLeft} left today)` : ""}.`
+                      : "See an explanation after each answer.",
                 },
                 { key: "exam", title: "Exam", detail: "Review answers after you finish." },
               ] as const).map((option) => (
@@ -817,20 +831,21 @@ export function MockConfigScreen() {
                   key={option.key}
                   type="button"
                   aria-pressed={mode === option.key}
-                  aria-label={option.key === "tutor" && tutorLocked ? "Tutor mode, locked. Available on Prep and Mastery plans" : undefined}
+                  aria-label={option.key === "tutor" && freeTutorUsedUp ? "Tutor mode, used up for today" : undefined}
+                  aria-disabled={option.key === "tutor" && (tutorLocked || freeTutorUsedUp) ? true : undefined}
                   onClick={() => {
-                    if (option.key === "tutor" && tutorLocked) { navigate("upgrade"); return; }
+                    if (option.key === "tutor" && (tutorLocked || freeTutorUsedUp)) return;       // waiting for the plan, or today's Free sessions are used up
                     setMode(option.key);
                   }}
                   className={cn(
                     "relative min-h-11 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
                     mode === option.key ? "border-accent bg-accent/10" : "border-border bg-background hover:border-accent/50",
-                    option.key === "tutor" && tutorLocked && "bg-sand/40",
+                    option.key === "tutor" && (tutorLocked || freeTutorUsedUp) && "bg-sand/40 opacity-70",
                   )}
                 >
-                  {option.key === "tutor" && tutorLocked ? (
+                  {option.key === "tutor" && access?.tier === "free" ? (
                     <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-amber/15 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
-                      <Lock className="h-3 w-3 text-amber" aria-hidden="true" /> Prep / Mastery
+                      {freeTutorUsedUp ? <Lock className="h-3 w-3 text-amber" aria-hidden="true" /> : null} {FREE_TUTOR_PER_DAY} a day
                     </span>
                   ) : null}
                   <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
@@ -1007,11 +1022,9 @@ function ConfigSlider({ label, unit, value, min, max, step, onChange, hardCeilin
 export function MockRunScreen() {
   const { profile, update, navigate, setTutorSnapshot, recordStudyActivity } = useProfile();
   const t = profile.inProgressTest;
-  const { access: runAccess } = useEntitlement();
-  // Legacy sessions without a mode retain the existing end-only answer reveal. A saved
-  // "tutor" session never unlocks Tutor for a Free plan (e.g. after a plan lapses).
-  const tutorPlanLocked = !!runAccess && !canUseTutorMode(runAccess.tier);
-  const mode: MockMode = tutorPlanLocked ? "exam" : (t?.mode ?? "exam");
+  // Legacy sessions without a mode retain the existing end-only answer reveal. Whether a Free student really HAS Tutor explanations is decided by the
+  // server when the set is made (it withholds them from Exam mode and past the daily limit), so what is saved with the session is what is shown.
+  const mode: MockMode = t?.mode ?? "exam";
   // Only this course's generated set, so questions never cross courses.
   const aiQuestions: AIQuestion[] = t ? (t.questions ?? profile.aiQuestionsByCourse[t.courseCode] ?? []) : [];
 
