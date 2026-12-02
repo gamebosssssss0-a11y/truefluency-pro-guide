@@ -167,7 +167,7 @@ export async function createOrUpdateOwnedChatShare(opts: {
     owner_id: opts.ownerId,
     conversation_id: opts.conversationId,
     visibility: opts.visibility,
-    snapshot: snapshot as unknown as Json,
+    snapshot: snapshot as unknown as NonNullable<Json>,
     is_revoked: false,
     updated_at: updatedAt,
   };
