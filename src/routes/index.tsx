@@ -287,7 +287,7 @@ function Router() {
       if (window.history.state?.__trueFluencyMockBackGuard) window.history.back();
     };
   }, [inExamView]);
-  // Squad sends the student back to /?payment_ref=...: show the payment check instead of the home screen.
+  // Flutterwave sends the student back to /?payment_ref=...: show the payment check instead of the home screen.
   useEffect(() => {
     if (authPending || step !== "dashboard") return;
     if (readPaymentReturn()) navigateRef.current("upgrade");
