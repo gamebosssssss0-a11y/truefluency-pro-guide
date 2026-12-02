@@ -82,8 +82,8 @@ export function maxSourceFiles(tier?: string | null): number {
 /** "Tuesday, 12:00 am": the weekday and clock time of a moment, in the student's own time zone. */
 export function formatResetTime(when: Date): string {
   if (Number.isNaN(when.getTime())) return "midnight (Lagos time)";
-  const day = when.toLocaleDateString("en-US", { weekday: "long" });
-  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/\s?(AM|PM)$/i, (m) => ` ${m.trim().toLowerCase()}`);
+  const day = when.toLocaleDateString("en-US", { weekday: "long", timeZone: "Africa/Lagos" });
+  const time = when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" }).replace(/\s?(AM|PM)$/i, (m) => ` ${m.trim().toLowerCase()}`);
   return `${day}, ${time}`;
 }
 

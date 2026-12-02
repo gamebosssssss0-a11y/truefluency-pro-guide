@@ -202,21 +202,20 @@ export function CoursesScreen() {
     // CGPA tools stay available in Account; don't make their introduction
     // an extra gate before a student's first study action.
     update({ courses: all, setupComplete: true, cgpaIntroSeen: true });
-    if (profile.trialNoticeSeen) {
-      go("dashboard");
-      switch (profile.studyPreference) {
-        case "practice": {
-          const firstCourse = chosenDept[0] ?? manualCourses[0] ?? gesCourses[0];
-          navigate(firstCourse ? "course-detail" : "add-course", { courseCode: firstCourse?.code ?? null });
-          break;
-        }
-        case "cgpa": navigate("cgpa"); break;
-        case "tutor": navigate("chatbot"); break;
-        case "flashcards": navigate("flashcards"); break;
-        case "reading": navigate("library"); break;
-        default: navigate("home");
+    update({ trialNoticeSeen: true });
+    go("dashboard");
+    switch (profile.studyPreference) {
+      case "practice": {
+        const firstCourse = chosenDept[0] ?? manualCourses[0] ?? gesCourses[0];
+        navigate(firstCourse ? "course-detail" : "add-course", { courseCode: firstCourse?.code ?? null });
+        break;
       }
-    } else go("trial-welcome");
+      case "cgpa": navigate("cgpa"); break;
+      case "tutor": navigate("chatbot"); break;
+      case "flashcards": navigate("flashcards"); break;
+      case "reading": navigate("library"); break;
+      default: navigate("home");
+    }
   };
 
   const totalPicked = ges.length + selectedDept.length + manualCourses.length;
