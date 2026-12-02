@@ -32,7 +32,7 @@ const SLIDES: Record<LandingPlan, Slide[]> = {
   free: [
     { id: "f1", art: <LimitArt value={n(FREE_DAILY_LIMITS.mock_sets)} unit="mock sets a day" label="Free daily mocks" />, title: "Practise every day", body: `Up to ${FREE_MAX_QUESTIONS} questions per set, built from your own upload.` },
     { id: "f2", art: <LimitArt value={n(FREE_DAILY_LIMITS.flashcard_decks)} unit="flashcard decks a day" label="Free flashcards" />, title: "Flashcards included", body: "Turn key points into quick recall cards at no cost." },
-    { id: "f3", art: <LimitArt value="Tutor" unit="needs Prep or Mastery" label="Tutor mode locked" locked />, title: "Tutor mode stays paid", body: "Free covers timed practice; step-by-step Tutor mode needs a paid plan." },
+    { id: "f3", art: <LimitArt value="2" unit="Tutor sessions a day" label="Free Tutor sessions" />, title: "Try Tutor mode", body: "Free includes 2 step-by-step Tutor sessions a day. Prep and Mastery have no Tutor limit." },
   ],
   core: [
     { id: "c1", art: <LimitArt value={String(CORE_MAX_QUESTIONS)} unit="questions per set" label="Prep set size" />, title: "Longer practice sets", body: `${n(CORE_DAILY_LIMITS.mock_sets)} mock sets daily with up to ${CORE_MAX_QUESTIONS} questions each.` },
