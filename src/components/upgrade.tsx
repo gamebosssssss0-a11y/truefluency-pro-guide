@@ -156,6 +156,20 @@ export function UpgradeScreen() {
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
 
+  // A gateway redirect can leave this screen in the browser back-forward cache.
+  // Restore the review state when the student returns instead of leaving the
+  // checkout controls frozen on the redirecting screen.
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setBusy(false);
+      setError(null);
+      setStep((current) => current === "redirecting" ? "review" : current);
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
   // Coming back from Squad: ask the backend (which asks Squad) whether the payment went through.
   const check = useCallback(async (ref: string, attempts: number) => {
     for (let i = 0; i < attempts; i += 1) {
