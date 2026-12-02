@@ -1,9 +1,9 @@
 /**
- * Client for monthly payments (billing.py on the Render backend, paid through Squad).
+ * Client for monthly payments (billing.py on the Render backend, paid through Flutterwave).
  *
- * The browser never decides anything about money. It asks the backend to start a checkout, sends the student to Squad's
- * page, and when Squad sends them back it asks the backend "did that payment really go through?". The backend answers
- * only after asking Squad itself. Card details never touch this site: Squad's page takes them.
+ * The browser never decides anything about money. It asks the backend to start a checkout, sends the student to Flutterwave's
+ * page, and when Flutterwave sends them back it asks the backend "did that payment really go through?". The backend answers
+ * only after asking Flutterwave itself. Card details never touch this site: Flutterwave's page takes them.
  */
 import { supabase } from "@/integrations/supabase/client";
 
@@ -28,7 +28,7 @@ export type PlanQuote = {
 };
 
 export type BillingStatus = {
-  /** true only for an authorised test account: this is the Squad SANDBOX lane (fake money). Absent for everyone else. */
+  /** true only for an authorised test account: this is the Flutterwave TEST lane (fake money). Absent for everyone else. */
   sandbox?: boolean;
   /** false until the owner switches payments on: the app then says "payments aren't live yet". */
   enabled: boolean;
@@ -224,19 +224,22 @@ export const adminGetPaymentProblem = (id: string) => call<AdminDisputeDetail>("
 export const adminSetPaymentProblemStatus = (id: string, body: { status: PaymentProblem["status"]; public_note?: string; internal_note?: string }) =>
   call<{ ok: boolean; status: string }>("POST", `/admin/billing/disputes/${encodeURIComponent(id)}/status`, body);
 
-export const verifyPayment = (ref: string) => call<VerifyResult>("POST", "/billing/verify", { ref });
+/** `transactionId` is Flutterwave's own number from the return address: only a shortcut for the lookup. The server still checks that the answer carries OUR reference. */
+export const verifyPayment = (ref: string, transactionId?: string | null) =>
+  call<VerifyResult>("POST", "/billing/verify", { ref, ...(transactionId ? { transaction_id: transactionId } : {}) });
 
 export const cancelAutoRenew = () =>
   call<{ auto_renew: false; period_end: string | null; had_subscription: boolean }>("POST", "/billing/cancel");
 
-// ── coming back from Squad ───────────────────────────────────────────────────────────────────────────────────────
-// Squad sends the student back to /?payment_ref=<our reference>. The reference is also kept in this browser before the
-// redirect, in case a payment page drops the address' query string.
+// ── coming back from Flutterwave ───────────────────────────────────────────────────────────────────────────────────────
+// Flutterwave sends the student back to /?payment_ref=<our reference>&status=...&tx_ref=<our reference>&transaction_id=<its number>. The reference is also kept in
+// this browser before the redirect, in case a payment page drops the address' query string.
 
 const STORE_KEY = "tf_pending_payment_ref";
 const REF_PATTERN = /^[A-Za-z0-9]{8,60}$/;
 /** The references this backend creates: TFPI + 20 hex characters (first payment) or TFPR + ... (a renewal). */
 const OUR_REF_PATTERN = /^TF[PS][IR][A-Z0-9]{16,40}$/;
+const TRANSACTION_ID_PATTERN = /^\d{1,20}$/;
 
 export function rememberCheckout(ref: string): void {
   try { window.localStorage.setItem(STORE_KEY, ref); } catch { /* private mode: the URL still carries it */ }
@@ -257,14 +260,22 @@ export function readPaymentReturn(): string | null {
 }
 
 let capturedReturnRef: string | null = null;
+let capturedTransactionId: string | null = null;
+
+/** Flutterwave's own transaction number from the return address (digits only), or null. Only a shortcut: the server never trusts it on its own. */
+export function readPaymentTransactionId(): string | null {
+  return capturedTransactionId;
+}
 
 function readPaymentRefFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);
+  const txn = params.get("transaction_id");
+  if (txn && TRANSACTION_ID_PATTERN.test(txn)) capturedTransactionId = txn;
   const fromUrl = params.get("payment_ref");
   if (fromUrl && REF_PATTERN.test(fromUrl)) return fromUrl;
-  // Squad's own redirect may name the reference differently (its documentation says the reference is passed as a query parameter but not
-  // which one). Accept the common names, but ONLY a value shaped like one of OUR references, so nothing else can start a payment check.
-  for (const name of ["reference", "trxref", "transaction_ref", "transactionRef", "transaction_reference"]) {
+  // Flutterwave's own redirect names our reference `tx_ref`. Accept that and the other common names, but ONLY a value shaped like one of OUR references,
+  // so nothing else can start a payment check.
+  for (const name of ["tx_ref", "reference", "trxref", "transaction_ref", "transactionRef", "transaction_reference"]) {
     const alt = params.get(name);
     if (alt && OUR_REF_PATTERN.test(alt)) return alt;
   }
@@ -282,10 +293,12 @@ export function lastCheckoutRef(): string | null {
 
 export function clearPaymentReturn(): void {
   capturedReturnRef = null;
+  capturedTransactionId = null;
   try { window.localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);
-  for (const key of ["payment_ref", "reference", "trxref", "transaction_ref", "transactionRef", "transaction_reference"]) url.searchParams.delete(key);
+  if (url.searchParams.has("tx_ref")) url.searchParams.delete("status");          // Flutterwave's own `status` word, only when it came with its tx_ref
+  for (const key of ["payment_ref", "tx_ref", "transaction_id", "reference", "trxref", "transaction_ref", "transactionRef", "transaction_reference"]) url.searchParams.delete(key);
   window.history.replaceState(window.history.state, "", url.pathname + (url.search || "") + url.hash);
 }
 

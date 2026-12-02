@@ -55,24 +55,31 @@ export type ChatUsage = {
   approx_replies_left: number;
   /** Replies so far today (the "about N left" figure uses this student's own average). */
   replies_today?: number;
-  /** When the allowance refreshes (midnight, Lagos). */
+  /** When the allowance refreshes next: the end of this four-hour window (or midnight if today's whole allowance is used). Decided by the server. */
   resets_at: string;
   /** false when the backend couldn't record usage just now: the ring hides rather than show a wrong number. */
   metering?: boolean;
   /** Four-hour UI is enabled only with an actual four-hour server meter. */
   window_hours?: 4;
+  /** The next reset as plain words from the server, e.g. "4:00 PM" (Lagos time). */
+  resets_label?: string;
+  resets_in_seconds?: number;
+  /** The DATABASE clock when this was read: the countdown measures against it, never against this device's clock. */
+  server_time?: string;
+  /** null = fine; "window" = this four-hour window is used up; "day" = today's whole allowance is used up. */
+  limit?: "window" | "day" | null;
+  next_window_at?: string;
+  daily_used_tokens?: number;
+  daily_budget_tokens?: number;
+  /** Set by the app the moment this arrived (this device's clock), only so the server's clock can be measured against it. Never sent anywhere. */
+  received_at_ms?: number;
 };
 
-/** Today's usage, for the ring when the chat opens. Returns null if it can't be read (the ring just stays hidden). */
+/** This four-hour window's usage, for the ring when the chat opens. It always comes from the backend (which asks the database): no number is ever worked out on the device. */
 export async function getChatUsage(): Promise<ChatUsage | null> {
   try {
-    const { getFourHourChatUsage } = await import("./chat-usage.functions");
-    const currentWindow = await getFourHourChatUsage();
-    if (currentWindow) return currentWindow;
-  } catch { /* Backend migration pending: retain the existing authoritative meter. */ }
-  try {
     const res = await fetch(`${base()}/chat/usage`, { headers: await authHeader() });
-    return res.ok ? ((await res.json()) as ChatUsage) : null;
+    return res.ok ? ({ ...((await res.json()) as ChatUsage), received_at_ms: Date.now() }) : null;
   } catch {
     return null;
   }
@@ -448,7 +455,7 @@ export async function streamChatMessage(
         } else if (parsed.done) {
           actions = Array.isArray(parsed.actions) ? parsed.actions : [];
           saved = parsed.saved !== false;
-          if (parsed.usage && typeof parsed.usage.percent === "number") usage = parsed.usage;
+          if (parsed.usage && typeof parsed.usage.percent === "number") usage = { ...parsed.usage, received_at_ms: Date.now() };
           sources = normalizeChatSources(parsed.sources);
           grounded = parsed.grounded;
         }

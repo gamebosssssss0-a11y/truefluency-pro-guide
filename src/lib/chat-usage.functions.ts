@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { CHAT_DAILY_TOKENS, chatWindowStart, nextChatReset, approxChatReplies } from "./entitlements";
+import { CHAT_WINDOW_TOKENS, chatWindowStart, nextChatReset, approxChatReplies } from "./entitlements";
 import type { ChatUsage } from "./chat-api";
 
 /** Reads real server usage. No optimistic reset or browser-written counters. */
@@ -20,7 +20,7 @@ export const getFourHourChatUsage = createServerFn({ method: "GET" })
       .eq("user_id", context.userId).eq("window_start", chatWindowStart(now).toISOString()).maybeSingle();
     if (error) return null;
     const used = Math.max(0, Number(data?.tokens ?? 0));
-    const budget = CHAT_DAILY_TOKENS[access.tier];
+    const budget = CHAT_WINDOW_TOKENS[access.tier];            // a window is a sixth of the day (this reader is no longer used by the app: /chat/usage is the source)
     const remaining = Math.max(0, budget - used);
     return { plan: access.tier, used_tokens: used, budget_tokens: budget, remaining_tokens: remaining,
       percent: Math.min(100, Math.round(used / budget * 100)), approx_replies_left: approxChatReplies(remaining),

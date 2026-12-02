@@ -3,6 +3,8 @@
  * Numbers live here so the paywall copy and the enforcement can never drift.
  */
 
+import { formatResetClock, formatResetIn } from "./reset-time";
+
 /** Founding price is for the first 25 PAYING students, not sign-ups. */
 export const FOUNDING_USER_LIMIT = 25;
 export const FOUNDING_PRICE_NAIRA = 1000;
@@ -47,7 +49,7 @@ export const EXAM_DAILY_LIMITS: Record<GatedFeature, number | null> = {
 export const TRIAL_DAILY_LIMITS: Record<GatedFeature, number | null> = { ...CORE_DAILY_LIMITS };
 
 /**
- * Study Chat allowance per active four-hour WAT window, once the matching backend is deployed.
+ * Study Chat allowance per DAY (the cap for the whole Lagos day). A four-hour window gets a SIXTH of it: see CHAT_WINDOW_TOKENS.
  * Core/trial give 2x Free and Exam 4x. The legacy exported name is retained for existing callers.
  * The live server meter, not a client timer, determines the remaining allowance.
  */
@@ -56,6 +58,13 @@ export const CHAT_DAILY_TOKENS: Record<"free" | "trial" | "core" | "exam", numbe
   trial: 72_000,
   core: 72_000,
   exam: 144_000,
+};
+/** One four-hour window = a sixth of the day (the database holds the real numbers in chat_plan_allowances; the screen takes them from the server). */
+export const CHAT_WINDOW_TOKENS: Record<"free" | "trial" | "core" | "exam", number> = {
+  free: 6_000,
+  trial: 12_000,
+  core: 12_000,
+  exam: 24_000,
 };
 /** What a normal reply costs on average (measured), only used to say "about N replies". */
 export const CHAT_AVG_REPLY_TOKENS = 4_200;
@@ -176,8 +185,8 @@ export function paywallCopy(
   if (feature === "chatbot_messages") {
     const more = tier === "exam" ? "" : ` ${nextPlan}`;
     return {
-      title: "That's your chat usage for this window",
-      body: `Your 4-hour chat allowance resets at ${formatResetTime(nextChatReset())}.${more}`,
+      title: "You've reached your AI limit",
+      body: `Your allowance resets in ${formatResetIn(nextChatReset().getTime() - Date.now())} (${formatResetClock(nextChatReset())}).${more}`,
     };
   }
 
