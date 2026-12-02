@@ -20,7 +20,7 @@ const BODY: Record<PolicyTab, ReactNode> = {
   ),
   refund: (
     <>
-      <p>Payments are processed securely by Squad (GTCO). Your plan starts only after Squad confirms the payment.</p>
+      <p>Payments are processed securely by Flutterwave. Your plan starts only after Flutterwave confirms the payment.</p>
       <p>If you were charged twice, underpaid, or your plan did not activate, report it from Support with your payment reference. We reply within {SUPPORT_RESPONSE_HOURS} hours and review every case by hand.</p>
       <p>Sending a report never cancels your active study access. Auto-renew can be turned off any time before renewal, and access continues through the paid period.</p>
     </>

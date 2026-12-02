@@ -37,7 +37,7 @@ export function ReceiptSheet({ refCode, onOpenChange, onReport }: { refCode: str
         <SheetHeader className="pr-6 text-left print:hidden">
           <p className="text-xs font-semibold uppercase tracking-wider text-accent-ink">Receipt</p>
           <SheetTitle>{receipt?.receipt_no ?? "Your receipt"}</SheetTitle>
-          <SheetDescription>{receipt?.sandbox ? "TEST RECEIPT: Squad sandbox, fake money. This is not a real payment." : "Keep this for your records."}</SheetDescription>
+          <SheetDescription>{receipt?.sandbox ? "TEST RECEIPT: Flutterwave test mode, fake money. This is not a real payment." : "Keep this for your records."}</SheetDescription>
         </SheetHeader>
         {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
         {!receipt && !error ? <p className="mt-4 text-sm text-muted-foreground">Loading…</p> : null}
@@ -59,7 +59,7 @@ export function ReceiptSheet({ refCode, onOpenChange, onReport }: { refCode: str
                 <Row k="Next charge" v={receipt.renews_at_naira ? `${formatNaira(receipt.renews_at_naira)}${receipt.next_renewal_label ? ` on ${receipt.next_renewal_label}` : ""}, ${chargeTiming(receipt.renewal_lead_days)}, unless you cancel` : "None. This purchase does not renew."} />
                 <Row k="Reference" v={receipt.reference} mono />
                 {receipt.provider_reference ? <Row k="Payment provider ref." v={receipt.provider_reference} mono /> : null}
-                <Row k="Paid through" v="Squad by GTCO (card details are never stored by TrueFluency)" />
+                <Row k="Paid through" v="Flutterwave (card details are never stored by TrueFluency)" />
               </dl>
               {receipt.agreed ? (
                 <p className="mt-3 rounded-lg bg-secondary p-2.5 text-xs leading-relaxed text-muted-foreground">

@@ -1,13 +1,14 @@
 /**
- * The small ring inside the Study Chat message box: how much of today's chat allowance is used. Study Chat is a usage
- * plan (a daily token allowance that refreshes at midnight Lagos time) instead of "10 / 30 / 60 messages".
+ * The small ring inside the Study Chat message box: how much of this four-hour window's chat allowance is used. Study Chat is a usage
+ * plan (a token allowance that refreshes every four hours, Lagos time) instead of "10 / 30 / 60 messages".
  * It shows a percentage only: the student never needs to read token counts. The number is exact: the backend adds up
  * the AI provider's own token count for every reply (and for the background summary that keeps long chats in memory).
  * If the backend can't record usage right now it says so (metering: false) and the ring hides instead of showing a wrong figure.
  */
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ChatUsage } from "@/lib/chat-api";
-import { formatResetTime } from "@/lib/entitlements";
+import { nextResetSentence, resetSentence } from "@/lib/reset-time";
+import { useResetCountdown } from "@/lib/use-reset-countdown";
 import { Button } from "@/components/ui/button";
 
 const SIZE = 20;
@@ -17,12 +18,8 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 const PLAN_NAME: Record<string, string> = { free: "Free", trial: "Trial", core: "Prep", exam: "Mastery" };
 
-/** The exact moment it refreshes, e.g. "Tuesday, 12:00 am", in the student's own time zone. */
-function resetText(iso: string): string {
-  return formatResetTime(new Date(iso));
-}
-
-export function ChatUsageRing({ usage, className }: { usage: ChatUsage | null; className?: string }) {
+export function ChatUsageRing({ usage, className, onReset }: { usage: ChatUsage | null; className?: string; onReset?: () => void }) {
+  const { nowMs } = useResetCountdown(usage, onReset);
   if (!usage || usage.metering === false) return null;
   const pct = Math.max(0, Math.min(100, usage.percent));
   const tone = pct >= 100 ? "stroke-destructive" : pct >= 80 ? "stroke-[var(--tf-amber-alert)]" : "stroke-[var(--tf-amber-strong)]";
@@ -50,9 +47,8 @@ export function ChatUsageRing({ usage, className }: { usage: ChatUsage | null; c
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {PLAN_NAME[usage.plan] ?? "Your"} plan · {pct}% used{usage.window_hours === 4 ? " in this 4-hour window" : ""}.
         </p>
-        <p className="mt-1 text-xs font-medium text-foreground">
-          {pct >= 100 ? "Used up. " : ""}{usage.window_hours === 4 ? "Your 4-hour chat allowance resets at" : "Resets"} {resetText(usage.resets_at)}.
-        </p>
+        <p className="mt-1 text-xs font-medium text-foreground">{resetSentence(usage, nowMs)}</p>
+        {usage.limit !== "day" ? <p className="mt-1 text-xs text-muted-foreground">{nextResetSentence(usage)}</p> : null}
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
           Long chats use more. Start a new chat for a new topic.
           {usage.plan === "free" ? " Core gives 2x more." : usage.plan === "core" || usage.plan === "trial" ? " Exam gives 2x more again." : ""}

@@ -4,8 +4,8 @@ import { BackButton } from "@/components/ui/back-button";
 import { PaymentVerifyingLoader } from "@/components/loading-state";
 import { ShieldCheck } from "lucide-react";
 /**
- * Plans and payment. Paying goes through Squad's own page (card details never touch this site); the backend then asks
- * Squad whether the payment really happened before any plan is switched on. Nothing here changes a plan by itself.
+ * Plans and payment. Paying goes through Flutterwave's own page (card details never touch this site); the backend then asks
+ * Flutterwave whether the payment really happened before any plan is switched on. Nothing here changes a plan by itself.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Loader2, Sparkles } from "lucide-react";
@@ -40,7 +40,7 @@ import {
   FOUNDING_USER_LIMIT,
 } from "@/lib/entitlements";
 import {
-  cancelAutoRenew, clearPaymentReturn, getBillingStatus, readPaymentReturn, rememberCheckout,
+  cancelAutoRenew, clearPaymentReturn, getBillingStatus, readPaymentReturn, readPaymentTransactionId, rememberCheckout,
   PriceChangedError, chargeTiming, startCheckout, verifyPayment, type BillingPlan, type BillingStatus, type Consent,
 } from "@/lib/billing-api";
 
@@ -89,11 +89,11 @@ function formatDate(iso?: string | null): string {
 
 const planName = (p?: string | null) => (p === "exam" ? "Mastery" : p === "core" ? "Prep" : "Free");
 
-/** Shown ONLY to an authorised test account (the server decides): the payment is a Squad sandbox payment with fake money. */
+/** Shown ONLY to an authorised test account (the server decides): the payment is a Flutterwave TEST payment with fake money. */
 function TestModeNotice() {
   return (
     <p role="note" data-test-mode-notice className="my-4 rounded-xl border border-accent/60 bg-secondary p-3 text-xs leading-relaxed text-foreground">
-      <strong>TEST MODE.</strong> This is a Squad sandbox payment with fake money. Nothing here is real, and your normal TrueFluency plan is not changed.
+      <strong>TEST MODE.</strong> This is a Flutterwave test payment with fake money. Nothing here is real, and your normal TrueFluency plan is not changed.
     </p>
   );
 }
@@ -156,11 +156,11 @@ export function UpgradeScreen() {
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
 
-  // Coming back from Squad: ask the backend (which asks Squad) whether the payment went through.
+  // Coming back from Flutterwave: ask the backend (which asks Flutterwave) whether the payment went through.
   const check = useCallback(async (ref: string, attempts: number) => {
     for (let i = 0; i < attempts; i += 1) {
       try {
-        const out = await verifyPayment(ref);
+        const out = await verifyPayment(ref, readPaymentTransactionId());
         if (out.state === "success") {
           clearPaymentReturn();
           setDone({ plan: out.plan, periodEnd: out.period_end, autoRenew: out.auto_renew, nextAmount: out.next_amount_naira ?? null, nextRenewalLabel: out.next_renewal_label ?? null, renewalLeadDays: out.renewal_lead_days ?? null, receiptNo: out.receipt_no ?? null, introductory: out.introductory ?? null });
@@ -355,7 +355,7 @@ export function UpgradeScreen() {
             </div>
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-border bg-secondary/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-              <span><span className="font-semibold text-foreground">Secured by Squad</span> · Card, bank transfer or USSD. Your card details are never stored by TrueFluency.</span>
+              <span><span className="font-semibold text-foreground">Secured by Flutterwave</span> · Card, bank transfer or USSD. Your card details are never stored by TrueFluency.</span>
             </div>
             {manage}
             {payments}
@@ -485,7 +485,7 @@ export function UpgradeScreen() {
             </dl>
 
             <p className="mt-4 rounded-xl bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">
-              Secured by Squad · Card · Bank Transfer · USSD. You pay on Squad’s secure page; we never see your card number. Your plan starts only after Squad confirms the payment.
+              Secured by Flutterwave · {autoRenew ? "Card (so we can renew it for you)" : "Card · Bank Transfer · USSD"}. You pay on Flutterwave’s secure page; we never see your card number. Your plan starts only after Flutterwave confirms the payment.
               {autoRenew ? " If you delete your account, your plan is cancelled and your saved card is removed, so you are never charged again." : ""}
             </p>
             <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border-2 border-accent/50 bg-background p-3 text-sm font-medium text-foreground">
@@ -493,17 +493,17 @@ export function UpgradeScreen() {
               <span className="text-xs font-normal leading-relaxed">{consentLine ?? "Loading the exact terms…"}</span>
             </label>
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              Billed securely via Squad. Read our <PolicyLinks tabs={["refund", "privacy"]} />.
+              Billed securely via Flutterwave. Read our <PolicyLinks tabs={["refund", "privacy"]} />.
             </p>
             {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
             <Button disabled={busy || !agreed || !consentLine || (status !== null && !live)} className="mt-4 w-full bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => void pay()}>
-              {busy ? "Opening Squad…" : status !== null && !live ? "Payments aren’t live yet" : !agreed ? "Tick the box above to continue" : `Pay ${formatNaira(price)} with Squad`}
+              {busy ? "Opening Flutterwave…" : status !== null && !live ? "Payments aren’t live yet" : !agreed ? "Tick the box above to continue" : `Pay ${formatNaira(price)} with Flutterwave`}
             </Button>
             <Button variant="outline" className="mt-2 w-full" disabled={busy} onClick={() => setStep("plans")}>Back to plans</Button>
           </section>
         ) : null}
 
-        {step === "redirecting" ? <div className="py-16 text-center"><PaymentVerifyingLoader /><h1 className="mt-5 font-display text-2xl font-semibold">Taking you to Squad.</h1><p className="mt-2 text-sm text-muted-foreground">Complete the payment there. You’ll come straight back here.</p></div> : null}
+        {step === "redirecting" ? <div className="py-16 text-center"><PaymentVerifyingLoader /><h1 className="mt-5 font-display text-2xl font-semibold">Taking you to Flutterwave.</h1><p className="mt-2 text-sm text-muted-foreground">Complete the payment there. You’ll come straight back here.</p></div> : null}
 
         {step === "verifying" ? <div className="py-16 text-center"><PaymentVerifyingLoader /><h1 className="mt-5 font-display text-2xl font-semibold">Confirming your payment.</h1><p className="mt-2 text-sm text-muted-foreground">We’re asking the bank. This usually takes a few seconds. Please don’t pay again.</p></div> : null}
 

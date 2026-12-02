@@ -1,6 +1,6 @@
 /**
  * Admin: payment problems students have reported. Reviewing or closing a report only changes the report (and writes an audit row).
- * It never cancels access, refunds or charges: refunds are done by a person in the Squad dashboard, after review.
+ * It never cancels access, refunds or charges: refunds are done by a person (the owner), in the Flutterwave dashboard, after review.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -51,7 +51,7 @@ export function AdminPaymentProblems() {
   return (
     <section className="rounded-2xl border border-border bg-card p-4" aria-labelledby="pp-admin">
       <h2 id="pp-admin" className="font-display text-xl font-semibold">Payment problems</h2>
-      <p className="mt-1 text-xs text-muted-foreground">Open reports from students. Closing one only changes the report; refunds are done by a person in the Squad dashboard.</p>
+      <p className="mt-1 text-xs text-muted-foreground">Open reports from students. Closing one only changes the report; refunds are done by a person (the owner) in the Flutterwave dashboard.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
       {rows === null ? <p className="mt-2 text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing waiting.</p> : (
         <ul className="mt-3 divide-y divide-border">

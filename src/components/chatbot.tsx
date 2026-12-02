@@ -17,6 +17,8 @@ import { LogoMark } from "@/components/logo-mark";
 import { RichText, plainText } from "@/components/rich-text";
 import { cachedCourseHistory, invalidateChatReads, getCourseThread, getCourseHistory, getChatUsage, startNewChatThread, streamChatMessage, deleteChatConversation, resumeConversation, type ChatAction, type ChatMessage, type ChatSource, type ChatUsage } from "@/lib/chat-api";
 import { ChatUsageRing } from "@/components/chat-usage-ring";
+import { msUntilReset, resetSentence } from "@/lib/reset-time";
+import { useResetCountdown } from "@/lib/use-reset-countdown";
 import { LoadingStatus, SkeletonBlock } from "@/components/loading-state";
 import { createOrUpdateChatShare, getChatShareState, revokeChatShare, type ChatShareVisibility } from "@/lib/chat-sharing.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,7 +26,6 @@ import { isAppView } from "@/lib/profile-store";
 import { preparePhoto, uploadChatImage } from "@/lib/chat-image";
 import { warmBackend } from "@/lib/backend-api";
 import { canonicalCourseCode } from "@/lib/course-code";
-import { formatResetTime, nextChatReset } from "@/lib/entitlements";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -760,7 +761,7 @@ export function ChatbotScreen({ embedded = false, pageAttachment: suppliedPageAt
     let live = true;
     const refresh = () => { void getChatUsage().then((u) => { if (live) setUsage(u); }); };
     refresh();
-    const untilReset = usage?.resets_at ? Date.parse(usage.resets_at) - Date.now() + 100 : 60_000;
+    const untilReset = usage?.resets_at ? msUntilReset(usage) + 100 : 60_000;       // by the SERVER's clock, not this device's
     const timer = window.setTimeout(refresh, Math.min(60_000, Math.max(1000, untilReset)));
     const polling = window.setInterval(refresh, 60_000);
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
@@ -768,6 +769,7 @@ export function ChatbotScreen({ embedded = false, pageAttachment: suppliedPageAt
     return () => { live = false; clearTimeout(timer); clearInterval(polling); document.removeEventListener("visibilitychange", onVisible); };
   }, [active, accountEpoch, usage?.resets_at]);
   const chatCapReached = !!usage && usage.remaining_tokens <= 0;
+  const { nowMs: resetNowMs } = useResetCountdown(usage);
 
   const notice = (text: string) =>
     setMessages((cur) => [...cur, { id: nextId.current++, from: "notice", text }]);
@@ -805,7 +807,7 @@ export function ChatbotScreen({ embedded = false, pageAttachment: suppliedPageAt
 
     // Free students out of replies: no POST, no quota spend.
     if (chatCapReached) {
-      notice(`Chat usage used up|It resets ${formatResetTime(usage?.resets_at ? new Date(usage.resets_at) : nextChatReset())}.`);
+      notice(`AI limit reached|${usage ? resetSentence(usage, Date.now(), true) : "Your allowance resets at the next four-hour reset."}`);
       return;
     }
 
@@ -1710,7 +1712,7 @@ export function ChatbotScreen({ embedded = false, pageAttachment: suppliedPageAt
           </div>
           {chatCapReached ? (
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {usage?.window_hours === 4 ? "Your 4-hour chat allowance resets at" : "Your current chat allowance resets at"} {formatResetTime(usage?.resets_at ? new Date(usage.resets_at) : nextChatReset())}.
+              {usage ? resetSentence(usage, resetNowMs, true) : "Your allowance resets at the next four-hour reset."}
             </p>
           ) : null}
         </div>
