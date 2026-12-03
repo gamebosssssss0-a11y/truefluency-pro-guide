@@ -201,8 +201,10 @@ export function CoursesScreen() {
     const all: UserCourse[] = [...gesCourses, ...chosenDept, ...manualCourses];
     // CGPA tools stay available in Account; don't make their introduction
     // an extra gate before a student's first study action.
-    update({ courses: all, setupComplete: true, cgpaIntroSeen: true });
-    if (profile.trialNoticeSeen) {
+    // The 7-day trial is claimed on demand from Plans/Home, so never route
+    // to a screen that announces it as already started.
+    update({ courses: all, setupComplete: true, cgpaIntroSeen: true, trialNoticeSeen: true });
+    {
       go("dashboard");
       switch (profile.studyPreference) {
         case "practice": {
@@ -216,7 +218,7 @@ export function CoursesScreen() {
         case "reading": navigate("library"); break;
         default: navigate("home");
       }
-    } else go("trial-welcome");
+    }
   };
 
   const totalPicked = ges.length + selectedDept.length + manualCourses.length;
