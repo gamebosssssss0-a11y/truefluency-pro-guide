@@ -14,6 +14,31 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_daily_usage: {
+        Row: {
+          day: string
+          feature: string
+          updated_at: string
+          used: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          feature: string
+          updated_at?: string
+          used?: number
+          user_id: string
+        }
+        Update: {
+          day?: string
+          feature?: string
+          updated_at?: string
+          used?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_question_sets: {
         Row: {
           course_code: string | null
@@ -155,6 +180,9 @@ export type Database = {
           period_start: string | null
           plan: string
           price_kobo: number
+          provider: string
+          provider_email: string | null
+          provider_token_saved_at: string | null
           renewal_lead_days: number
           squad_auth_code: string | null
           squad_token: string | null
@@ -176,6 +204,9 @@ export type Database = {
           period_start?: string | null
           plan: string
           price_kobo: number
+          provider?: string
+          provider_email?: string | null
+          provider_token_saved_at?: string | null
           renewal_lead_days?: number
           squad_auth_code?: string | null
           squad_token?: string | null
@@ -196,6 +227,9 @@ export type Database = {
           period_start?: string | null
           plan?: string
           price_kobo?: number
+          provider?: string
+          provider_email?: string | null
+          provider_token_saved_at?: string | null
           renewal_lead_days?: number
           squad_auth_code?: string | null
           squad_token?: string | null
@@ -292,6 +326,28 @@ export type Database = {
           id?: string
           role?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      chat_plan_allowances: {
+        Row: {
+          daily_tokens: number
+          plan: string
+          updated_at: string
+          window_tokens: number
+        }
+        ComputedFields: never
+        Insert: {
+          daily_tokens: number
+          plan: string
+          updated_at?: string
+          window_tokens: number
+        }
+        Update: {
+          daily_tokens?: number
+          plan?: string
+          updated_at?: string
+          window_tokens?: number
         }
         Relationships: []
       }
@@ -1246,6 +1302,7 @@ export type Database = {
           period_end: string | null
           period_start: string | null
           plan: string
+          provider: string
           receipt_no: string | null
           ref: string
           renewal_period: string | null
@@ -1270,6 +1327,7 @@ export type Database = {
           period_end?: string | null
           period_start?: string | null
           plan: string
+          provider?: string
           receipt_no?: string | null
           ref: string
           renewal_period?: string | null
@@ -1293,6 +1351,7 @@ export type Database = {
           period_end?: string | null
           period_start?: string | null
           plan?: string
+          provider?: string
           receipt_no?: string | null
           ref?: string
           renewal_period?: string | null
@@ -1473,6 +1532,9 @@ export type Database = {
           period_start: string | null
           plan: string
           price_kobo: number
+          provider: string
+          provider_email: string | null
+          provider_token_saved_at: string | null
           renewal_lead_days: number
           squad_auth_code: string | null
           squad_token: string | null
@@ -1494,6 +1556,9 @@ export type Database = {
           period_start?: string | null
           plan: string
           price_kobo: number
+          provider?: string
+          provider_email?: string | null
+          provider_token_saved_at?: string | null
           renewal_lead_days?: number
           squad_auth_code?: string | null
           squad_token?: string | null
@@ -1514,6 +1579,9 @@ export type Database = {
           period_start?: string | null
           plan?: string
           price_kobo?: number
+          provider?: string
+          provider_email?: string | null
+          provider_token_saved_at?: string | null
           renewal_lead_days?: number
           squad_auth_code?: string | null
           squad_token?: string | null
@@ -1573,6 +1641,7 @@ export type Database = {
           period_end: string | null
           period_start: string | null
           plan: string
+          provider: string
           receipt_no: string | null
           ref: string
           renewal_period: string | null
@@ -1597,6 +1666,7 @@ export type Database = {
           period_end?: string | null
           period_start?: string | null
           plan: string
+          provider?: string
           receipt_no?: string | null
           ref: string
           renewal_period?: string | null
@@ -1620,6 +1690,7 @@ export type Database = {
           period_end?: string | null
           period_start?: string | null
           plan?: string
+          provider?: string
           receipt_no?: string | null
           ref?: string
           renewal_period?: string | null
@@ -1661,6 +1732,37 @@ export type Database = {
           trial_started_at?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      security_grant_backup: {
+        Row: {
+          batch: string
+          grantee: string
+          id: number
+          kind: string
+          object: string
+          privilege: string
+          taken_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch: string
+          grantee: string
+          id?: number
+          kind: string
+          object: string
+          privilege: string
+          taken_at?: string
+        }
+        Update: {
+          batch?: string
+          grantee?: string
+          id?: number
+          kind?: string
+          object?: string
+          privilege?: string
+          taken_at?: string
         }
         Relationships: []
       }
@@ -1852,7 +1954,35 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _chat_now: { Args: Record<PropertyKey, never>; Returns: string }
+      _chat_window_state: {
+        Args: { p_now: string; p_plan: string; p_user: string }
+        Returns: {
+          allowed: boolean
+          day_cap: number
+          day_resets_at: string
+          day_used: number
+          reason: string
+          resets_at: string
+          server_now: string
+          window_cap: number
+          window_start: string
+          window_turns: number
+          window_used: number
+        }[]
+      }
       admin_dashboard_stats: { Args: Record<PropertyKey, never>; Returns: Json }
+      ai_daily_consume: {
+        Args: { p_feature: string; p_limit: number; p_user: string }
+        Returns: {
+          allowed: boolean
+          used: number
+        }[]
+      }
+      ai_daily_release: {
+        Args: { p_feature: string; p_user: string }
+        Returns: number
+      }
       billing_apply_payment: {
         Args: {
           p_auth_code?: string
@@ -1898,6 +2028,7 @@ export type Database = {
         Args: { p_minutes?: number; p_ref: string; p_user: string }
         Returns: number
       }
+      chat_day_start: { Args: { p_at?: string }; Returns: string }
       chat_token_usage_prune: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -1919,7 +2050,52 @@ export type Database = {
         Args: { p_day: string; p_user_id: string }
         Returns: number
       }
+      chat_window_add: {
+        Args: { p_tokens: number; p_user: string }
+        Returns: number
+      }
+      chat_window_adjust: {
+        Args: {
+          p_delta: number
+          p_turn_delta?: number
+          p_user: string
+          p_window_start: string
+        }
+        Returns: number
+      }
+      chat_window_reserve: {
+        Args: { p_deposit: number; p_plan: string; p_user: string }
+        Returns: {
+          allowed: boolean
+          day_cap: number
+          day_resets_at: string
+          day_used: number
+          reason: string
+          resets_at: string
+          server_now: string
+          window_cap: number
+          window_start: string
+          window_turns: number
+          window_used: number
+        }[]
+      }
       chat_window_start: { Args: { p_at?: string }; Returns: string }
+      chat_window_status: {
+        Args: { p_plan: string; p_user: string }
+        Returns: {
+          allowed: boolean
+          day_cap: number
+          day_resets_at: string
+          day_used: number
+          reason: string
+          resets_at: string
+          server_now: string
+          window_cap: number
+          window_start: string
+          window_turns: number
+          window_used: number
+        }[]
+      }
       flashcard_rating_counts: {
         Args: { p_course_code: string }
         Returns: {
