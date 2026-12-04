@@ -7,6 +7,7 @@ import { ProfileProvider, SwipePreviewProvider, useProfile, type AppView } from 
 import { ensureSupabaseSession } from "@/lib/supabase-session";
 import { SplashScreen } from "@/components/onboarding/splash";
 import { SigningInScreen } from "@/components/signing-in";
+import { ScreenBoundary } from "@/components/screen-boundary";
 import { LandingScreen } from "@/components/onboarding/landing";
 import { DisclaimerScreen, DisclaimerBlockedScreen, DisclaimerViewScreen } from "@/components/onboarding/disclaimer";
 import { IdentityScreen } from "@/components/onboarding/identity";
@@ -80,7 +81,9 @@ function Index() {
   return (
     <ThemeProvider>
       <ProfileProvider>
-        <Router />
+        <ScreenBoundary>
+          <Router />
+        </ScreenBoundary>
       </ProfileProvider>
     </ThemeProvider>
   );
@@ -178,7 +181,7 @@ const RootTabs = memo(function RootTabs({
 });
 
 function Router() {
-  const { step, view, profile, authPending, hydrated, go, navigate } = useProfile();
+  const { step, view, profile, authPending, hydrated, accountUnavailable, go, navigate } = useProfile();
   const swipePreview = useSwipeTabs(step === "dashboard");
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -320,8 +323,8 @@ function Router() {
 
   // A session must finish identity restore and local hydration before any
   // onboarding or dashboard screen can render.
-  const sessionRestoring = authPending;
-  if (sessionRestoring) return <SigningInScreen />;
+  if (accountUnavailable) return <SigningInScreen failed />;
+  if (authPending) return <SigningInScreen />;
 
   if (step !== "dashboard") {
     switch (step) {
@@ -396,7 +399,7 @@ function Router() {
           )}
         >
           <RootTabs view={view} previewTab={swipePreview?.tab ?? null} previewSide={swipePreview?.side ?? null} />
-          {!currentRootTab && view !== "chatbot" && view !== "chat-history" ? <div key={view} data-subview-scroll data-screen-scroll className="view-transition-enter">{screen}</div> : null}
+          {!currentRootTab && view !== "chatbot" && view !== "chat-history" ? <div key={view} data-subview-scroll data-screen-scroll className="view-transition-enter"><ScreenBoundary onHome={() => navigate("home", { replace: true })}>{screen}</ScreenBoundary></div> : null}
         </div>
       </div>
       {showVeriloButton ? (

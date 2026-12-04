@@ -1,18 +1,30 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { deriveSupabasePassword } from "@/lib/supabase-session";
 import { HeaderLogo } from "@/components/brand";
+import { StandaloneProfileProvider } from "@/lib/profile-store";
 
-export const Route = createFileRoute("/reset")({ component: ResetPasswordPage, head: () => ({ meta: [
+export const Route = createFileRoute("/reset")({ component: ResetPasswordRoute, head: () => ({ meta: [
   { title: "Reset Password | TrueFluency Pro" },
   { name: "description", content: "Securely reset your TrueFluency Pro account password." },
   { property: "og:title", content: "Reset Password | TrueFluency Pro" },
   { property: "og:description", content: "Securely reset your TrueFluency Pro account password." },
   { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
 ] }) });
+
+/** This page sits outside the app, so it supplies what the header logo needs; without it the page crashed. */
+function ResetPasswordRoute() {
+  // A full load, so the app starts fresh and picks up the session.
+  const goHome = useCallback(() => { window.location.assign("/"); }, []);
+  return (
+    <StandaloneProfileProvider onExit={goHome}>
+      <ResetPasswordPage />
+    </StandaloneProfileProvider>
+  );
+}
 
 function ResetPasswordPage() {
   const [email, setEmail] = useState("");
