@@ -99,7 +99,8 @@ test("Tutor Mode shows X on a wrong selection and check on the correct answer on
   assert.match(flow, /isCorrectOption \? <Check[\s\S]*?isWrongSelection \? <X/);
   assert.match(flow, /mode === "tutor" && locked && isCorrectOption/);
   assert.match(flow, /mode === "tutor" && locked && isWrongSelection/);
-  assert.match(flow, /const mode: MockMode = tutorPlanLocked \? "exam" : \(t\?\.mode \?\? "exam"\)/);
+  assert.match(flow, /const mode: MockMode = t\?\.mode \?\? "exam";/);                                  // what the saved session says; the SERVER decides whether a Free student really got explanations
+  assert.doesNotMatch(flow, /Unlocked on Prep & Mastery plans|Tutor mode, locked\. Available on Prep and Mastery/);   // Free gets 2 Tutor sessions a day: no "paid only" text
 });
 
 test("screen navigation resets nested scroll, chat resets on exit, and mobile controls stay clear", async () => {
@@ -128,7 +129,7 @@ test("screen navigation resets nested scroll, chat resets on exit, and mobile co
   assert.match(upgrade, /places remain/);
   assert.doesNotMatch(styles, /--tf-navy-950|FINAL GLOBAL REFERENCE BACKGROUND|TrueFluency reference treatment/);
   assert.doesNotMatch(calculator, /sticky top-0 z-20/);
-  assert.match(goalSetter, /bottom-\[calc\(3\.5rem\+env\(safe-area-inset-bottom\)\)\]/);
+  assert.match(goalSetter, /fixed inset-x-0 bottom-0/);   // this screen has no tab bar, so its button sits on the bottom edge
   assert.match(pdfViewer, /data-pdf-scroll/);
   assert.match(pdfViewer, /className="tf-pdf-desk min-w-0 flex-1 overflow-y-auto/);
   assert.match(pdfViewer, /withCredentials: sameOrigin/);
@@ -384,7 +385,7 @@ test("root swipe progress is frame-painted and the mobile tab bar floats", async
   assert.match(router, /const adjacentTabs = activeIndex < 0 \? \[\] : \[ROOT_TABS\[activeIndex - 1\], ROOT_TABS\[activeIndex \+ 1\]\]/);
   assert.match(tabBar, /mobile-tab-bar fixed inset-x-4/);
   assert.match(tabBar, /h-\[68px\].*rounded-3xl.*backdrop-blur-\[16px\]/);
-  assert.match(tabBar, /h-\[3px\] w-7/);
+  assert.match(tabBar, /data-tab-indicator[\s\S]*?h-1 w-5[\s\S]*?var\(--tab-progress, 0\) \* 25cqi/);   // the lit dot that slides under the active tab
   assert.match(styles, /--tf-page-title-size: 28px/);
   assert.match(styles, /--tf-section-title-size: 22px/);
   assert.match(styles, /--tf-body-size: 16px/);
@@ -432,4 +433,52 @@ test("carousel swipes stay in their track and root swipe cancels multipoint gest
   assert.match(history, /data-swipe-lock=""/);
   assert.match(history, /requestAnimationFrame\(\(\) => \{/);
   assert.match(history, /setActiveAttemptIndex\(\(current\) => current === nearest \? current : nearest\)/);
+});
+
+test("payments name Flutterwave only, never the retired provider, and keep the test lane server-decided", async () => {
+  const upgrade = await read("../src/components/upgrade.tsx");
+  const receipt = await read("../src/components/receipt-sheet.tsx");
+  const api = await read("../src/lib/billing-api.ts");
+  for (const [name, text] of [["upgrade", upgrade], ["receipt", receipt], ["billing-api", api]]) {
+    assert.doesNotMatch(text.replace(/\/\*[\s\S]*?\*\//g, ""), /Squad/, `${name} still mentions the retired provider in visible code`);
+  }
+  assert.match(upgrade, /Pay \$\{formatNaira\(price\)\} with Flutterwave/);
+  assert.match(upgrade, /status\?\.sandbox/);                                   // TEST MODE shows only when the SERVER says so
+  assert.match(receipt, /TEST RECEIPT: Flutterwave test mode/);
+  assert.match(api, /transaction_id/);                                           // only a shortcut: the server re-checks the reference
+  assert.match(api, /tx_ref/);
+  assert.doesNotMatch(api, /FLWSECK|FLW_SECRET|secret_key|sk_live|sk_test/i);     // no key of any kind in the browser code
+});
+
+test("AI usage: the countdown comes from the server's clock and the old weekday wording is gone", async () => {
+  const api = await read("../src/lib/chat-api.ts");
+  const ring = await read("../src/components/chat-usage-ring.tsx");
+  const bot = await read("../src/components/chatbot.tsx");
+  const time = await read("../src/lib/reset-time.ts");
+  assert.match(api, /\/chat\/usage/);
+  assert.doesNotMatch(api, /chat-usage\.functions/);                             // no number is worked out or read on the device any more
+  assert.match(api, /received_at_ms: Date\.now\(\)/);
+  assert.match(time, /deviceNowMs - clockOffsetMs\(info\)/);                     // measured against the server's time
+  assert.match(time, /AI usage resets in/);
+  assert.match(time, /You've reached your AI limit\. Your allowance resets in/);
+  assert.match(time, /Your next reset is at/);
+  assert.match(ring, /resetSentence\(usage, nowMs\)/);
+  assert.match(bot, /msUntilReset\(usage\)/);
+  assert.doesNotMatch(bot, /formatResetTime|nextChatReset/);
+  assert.doesNotMatch(ring, /formatResetTime/);
+});
+
+
+test("Tutor: Free students get 2 sessions a day, the wording says so, and the server (not the page) enforces it", async () => {
+  const flow = await read("../src/components/mock-test-flow.tsx");
+  const ent = await read("../src/lib/entitlements.ts");
+  const plan = await read("../src/components/landing/plan-sheet.tsx");
+  const upgrade = await read("../src/components/upgrade.tsx");
+  assert.match(ent, /FREE_TUTOR_PER_DAY = 2/);
+  assert.match(ent, /tier === "free" \|\| tier === "core"/);
+  assert.match(flow, /getTutorStatus\(\)/);                                                    // the picker shows how many are left, read from the server
+  assert.match(flow, /Exam mode is still open, and Tutor refills tomorrow/);
+  assert.match(plan, /Free includes 2 step-by-step Tutor sessions a day/);
+  assert.match(upgrade, /2 Tutor sessions per day/);
+  assert.doesNotMatch(plan + upgrade, /Tutor mode stays paid|Tutor mode requires Prep or Mastery|needs Prep or Mastery/);
 });
