@@ -2,8 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase } from "@/integrations/supabase/client";
 import type { CatalogEntry, Level } from "./uni-data";
 import { advanceStudyStreak } from "./streak-state";
+import { chronological } from "./attempt-history";
 import { clearThumbnailCache } from "./document-preview-cache";
 import type { TutorSnapshot } from "./study-continuity";
+import { toast } from "sonner";
+import { SigningInScreen } from "@/components/signing-in";
+import {
+  CLOUD_LOAD_LIMIT_MS, CLOUD_RETRY_DELAYS_MS, CLOUD_WAIT_MS, RESYNC_AFTER_MS, SESSION_CHECK_LIMIT_MS,
+  hasStoredSession, isAuthUnreachable, mergeCloudSnapshot, withTimeout,
+} from "@/lib/session-restore";
 
 const SwipePreviewContext = createContext(false);
 
@@ -417,7 +424,7 @@ export function sanitizeProfile(raw: unknown): Profile {
       email: typeof a.email === "string" ? a.email : "",
     })) as LocalAccount[],
     courses: asArray<UserCourse>(p.courses),
-    attempts: asArray<MockAttempt>(p.attempts),
+    attempts: chronological(asArray<MockAttempt>(p.attempts).filter(Boolean)),
     topicScores: asArray<TopicScore>(p.topicScores),
     masteredCourses: asArray<string>(p.masteredCourses),
     courseTestSettings: asRecord<CourseTestSettings>(p.courseTestSettings),
@@ -446,6 +453,8 @@ type Ctx = {
   authPending: boolean;
   /** True after the saved local profile has been restored from localStorage. */
   hydrated: boolean;
+  /** Signed in, but the account could not be loaded and this device has no copy of it. */
+  accountUnavailable: boolean;
   update: (p: Partial<Profile>) => void;
   back: () => void;
   tutorSnapshot: TutorSnapshot | null;
@@ -465,10 +474,20 @@ type NavigationCtx = Pick<Ctx, "step" | "view" | "navigate" | "go">;
 const ProfileDataContext = createContext<ProfileDataCtx | null>(null);
 const NavigationContext = createContext<NavigationCtx | null>(null);
 const KEY = "truefluency-profile-v2";
+// Read as the page loads: the auth library deletes a rejected token before the
+// first session check answers, so asking later would miss an expired session.
+let sessionSavedAtLoad = (() => {
+  try { return typeof window !== "undefined" && hasStoredSession(window.localStorage); } catch { return false; }
+})();
 const ONBOARDING_RESUME_STEPS: OnboardingStep[] = [
   "disclaimer", "disclaimer-blocked", "identity", "goal", "timeline", "study-pref",
   "faculty", "department", "level", "courses", "cgpa-intro", "trial-welcome",
 ];
+let warnedStorageFull = false;
+function isStorageFull(error: unknown): boolean {
+  const name = (error as { name?: string } | null)?.name;
+  return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED";
+}
 function profileCacheKey(userId: string) { return `${KEY}:user:${userId}`; }
 function emailCacheKey(email: string) { return `${KEY}:email:${encodeURIComponent(email.trim().toLowerCase())}`; }
 
@@ -624,6 +643,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [activeDeckId, setActiveDeckId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [authPending, setAuthPending] = useState(true);
+  const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
   const storageOwnerIdRef = useRef<string | null>(null);
   const activeUserIdRef = useRef<string | null>(null);
   const initialLocationRef = useRef<AppView | null>(null);
@@ -638,11 +659,28 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    let slow: ReturnType<typeof setTimeout> | null = null;
+    const reloadWhenOnline = () => window.location.reload();
     const hydrate = async () => {
       try {
-        const { data } = await supabase.auth.getSession();
+        const hadSession = sessionSavedAtLoad;
+        // An expired session is refreshed over the network before this answers,
+        // which has no time limit of its own.
+        slow = setTimeout(() => { if (!cancelled) setSessionCheckFailed(true); }, SESSION_CHECK_LIMIT_MS);
+        const { data, error } = await supabase.auth.getSession();
+        clearTimeout(slow);
         if (cancelled) return;
         const session = data.session;
+        if (!session && isAuthUnreachable(error)) {
+          // The saved session is still good; the auth server just did not
+          // answer. Showing the signed-out screens here would look like a logout.
+          setSessionCheckFailed(true);
+          window.addEventListener("online", reloadWhenOnline);
+          return;
+        }
+        setSessionCheckFailed(false);
+        sessionSavedAtLoad = false;
+        let cachedSetupComplete = false;
         if (session) {
           storageOwnerIdRef.current = session.user.id;
           activeUserIdRef.current = session.user.id;
@@ -652,6 +690,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           }
           const cached = readAccountProfile(session.user.id, session.user.email ?? undefined);
           if (cached) setProfile(cached);
+          cachedSetupComplete = !!cached?.setupComplete;
         } else {
           // Never paint the legacy shared cache before the account is known.
           setProfile(emptyProfile);
@@ -661,7 +700,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         const locationState = readAppLocation();
         const appHistoryState = window.history.state && typeof window.history.state === "object"
           ? window.history.state as Record<string, unknown> : {};
-        const valid = !!session && isCurrentSessionEntry(locationState, appHistoryState, sessionId);
+        // Only a finished account may jump straight back to a screen: a student
+        // refreshing in the middle of setup resumes setup.
+        const valid = !!session && cachedSetupComplete && isCurrentSessionEntry(locationState, appHistoryState, sessionId);
         if (valid && locationState.view) {
           initialLocationRef.current = locationState.view;
           setStep("dashboard");
@@ -670,13 +711,24 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           setActiveAttemptId(locationState.attemptId);
           setActiveDeckId(locationState.deckId);
         } else {
-          setStep(readPendingOnboardingStep() ?? "splash");
+          const expired = !session && hadSession;
+          const pending = readPendingOnboardingStep();
+          // Without a session the answers given after sign-in are not loaded, so a later step has nothing to resume.
+          const resume = !session && pending && !["disclaimer", "disclaimer-blocked", "identity"].includes(pending) ? "identity" : pending;
+          setStep(expired ? "identity" : resume ?? "splash");
+          if (expired) {
+            toast.message("Please sign in again", {
+              id: "session-expired",
+              description: "Your session ended. Your saved study data is still here.",
+            });
+          }
           setView("home");
           writeAppLocation("home", {}, true, sessionId);
         }
         setHydrated(true);
         if (!session) setAuthPending(false);
       } catch (err) {
+        if (slow) clearTimeout(slow);
         console.error("[profile-store] local profile restore failed", err);
         if (cancelled) return;
         setProfile(emptyProfile);
@@ -686,7 +738,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       }
     };
     void hydrate();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (slow) clearTimeout(slow);
+      window.removeEventListener("online", reloadWhenOnline);
+    };
   }, []);
 
   useEffect(() => {
@@ -793,7 +849,18 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         if (storageOwnerIdRef.current !== ownerId) return;
         const key = ownerId ? profileCacheKey(ownerId) : email ? emailCacheKey(email) : null;
         if (key) localStorage.setItem(key, JSON.stringify(profileRef.current));
-      } catch { /* ignore unavailable local storage */ }
+      } catch (error) {
+        // A full device must be said out loud (once). Nothing is thrown away to make room:
+        // records that have not reached the account yet would be lost for good.
+        if (isStorageFull(error) && !warnedStorageFull) {
+          warnedStorageFull = true;
+          toast.warning("This device’s storage is full", {
+            id: "storage-full",
+            duration: 15_000,
+            description: "New progress can’t be saved on this phone. Free some space, and stay online so it saves to your account.",
+          });
+        }
+      }
     };
     const timer = window.setTimeout(save, 250);
     const onHidden = () => { if (document.visibilityState === "hidden") save(); };
@@ -807,6 +874,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    * Cloud data is reconciled before the signed-in route is shown.
    */
   const cloudReady = useRef(false);
+  /** True once the cloud course list has been read, so removed courses may be deleted there. */
+  const cloudCoursesKnown = useRef(false);
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
@@ -814,7 +883,34 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     if (!hydrated) return;
     let cancelled = false;
     let authPendingWatchdog: ReturnType<typeof setTimeout> | null = null;
-    let syncPromise: Promise<Profile | null> | null = null;
+    /** Resolves true once the cloud has been read for the current account. */
+    let syncPromise: Promise<boolean> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let retries = 0;
+    /** The profile as it was when the first read for this account began. */
+    let baseline: Profile | null = null;
+    let lastSyncedAt = 0;
+    /** Set while the student waits on the "couldn't reach your account" screen. */
+    let pendingRoute: ((p: Profile) => void) | null = null;
+    let heardFromAuth = false;
+    /** Number of the newest cloud read, so an older one cannot clear it. */
+    let newestRead = 0;
+
+    const clearRetry = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+    };
+    const forgetAccountSync = () => {
+      clearRetry();
+      cloudReady.current = false;
+      cloudCoursesKnown.current = false;
+      syncPromise = null;
+      retries = 0;
+      baseline = null;
+      pendingRoute = null;
+      lastSyncedAt = 0;
+      setAccountUnavailable(false);
+    };
 
     const releaseAuthPending = () => {
       if (authPendingWatchdog) {
@@ -830,44 +926,82 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         authPendingWatchdog = null;
         console.warn("[profile-store] account restore timed out; using this account's local cache");
         setAuthPending(false);
-      }, 8_000);
+        // A backstop only: the restore below decides at CLOUD_WAIT_MS.
+      }, CLOUD_WAIT_MS + 4_000);
     };
 
-    const sync = (): Promise<Profile | null> => {
+    const sync = (): Promise<boolean> => {
       if (syncPromise) return syncPromise;
       const expectedUserId = activeUserIdRef.current;
-      syncPromise = (async () => {
+      const readNumber = ++newestRead;
+      const stale = () => cancelled || activeUserIdRef.current !== expectedUserId;
+      const read: Promise<boolean> = (async () => {
         try {
           const { loadCloudProfile } = await import("@/lib/cloud-sync");
-          const local = profileRef.current;
-          const snapshot = await loadCloudProfile(local);
-          if (cancelled || activeUserIdRef.current !== expectedUserId) return null;
-          let syncedProfile = local;
-          if (snapshot) {
-            syncedProfile = {
-              ...local,
-              ...snapshot,
-              identity: local.identity ?? snapshot.identity ?? null,
-              courses: snapshot.courses?.length ? snapshot.courses : local.courses,
-              attempts: snapshot.attempts?.length ? snapshot.attempts : local.attempts,
-              streakDays: snapshot.streakDays ?? local.streakDays,
-            };
-            profileRef.current = syncedProfile;
-            setProfile(syncedProfile);
+          const start = baseline ?? profileRef.current;
+          baseline = start;
+          const loaded = await withTimeout(loadCloudProfile(start), CLOUD_LOAD_LIMIT_MS, "cloud read");
+          if (stale()) return false;
+          if (loaded.snapshot) {
+            const merged = mergeCloudSnapshot(start, profileRef.current, loaded.snapshot);
+            profileRef.current = merged;
+            setProfile(merged);
           }
+          cloudCoursesKnown.current = loaded.coursesLoaded;
           cloudReady.current = true;
-          return syncedProfile;
+          lastSyncedAt = Date.now();
+          setAccountUnavailable(false);
+          if (loaded.complete) {
+            clearRetry();
+            retries = 0;
+            baseline = null;
+          } else {
+            scheduleRetry();
+          }
+          return true;
         } catch (err) {
+          // A failed read must never be treated as an empty account: nothing is
+          // written to the cloud until a read has succeeded.
           console.error("[profile-store] cloud sync failed; using this account's local cache", err);
-          if (activeUserIdRef.current !== expectedUserId) return null;
-          cloudReady.current = true;
-          return profileRef.current;
+          if (!stale()) {
+            if (readNumber === newestRead) syncPromise = null;
+            scheduleRetry();
+          }
+          return false;
         }
       })();
-      return syncPromise;
+      syncPromise = read;
+      return read;
     };
 
+    const syncAgain = () => {
+      if (cancelled || !activeUserIdRef.current) return;
+      syncPromise = null;
+      void sync().then((ok) => {
+        const route = pendingRoute;
+        if (!ok || !route) return;
+        pendingRoute = null;
+        route(profileRef.current);
+      });
+    };
+    function scheduleRetry() {
+      if (retryTimer || retries >= CLOUD_RETRY_DELAYS_MS.length) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        retries += 1;
+        syncAgain();
+      }, CLOUD_RETRY_DELAYS_MS[retries]);
+    }
+    const onOnline = () => {
+      if (!activeUserIdRef.current || (cloudReady.current && cloudCoursesKnown.current)) return;
+      clearRetry();
+      retries = 0;
+      syncAgain();
+    };
+    window.addEventListener("online", onOnline);
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      heardFromAuth = true;
       if (!session) {
         if (event === "SIGNED_OUT") {
           if (storageOwnerIdRef.current) void clearThumbnailCache(storageOwnerIdRef.current);
@@ -876,8 +1010,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           const hadAccount = !!profileRef.current.identity;
           activeUserIdRef.current = null;
           storageOwnerIdRef.current = null;
-          cloudReady.current = false;
-          syncPromise = null;
+          forgetAccountSync();
           profileRef.current = emptyProfile;
           setProfile(emptyProfile);
           if (hadAccount) {
@@ -892,6 +1025,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (event !== "SIGNED_IN" && event !== "INITIAL_SESSION" && event !== "USER_UPDATED") return;
+      setAccountUnavailable(false);
 
       const userId = session.user.id;
       const currentProfileMatchesSession = session.user.email
@@ -910,13 +1044,15 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       // "Signing you in…" or route an in-progress upload back to Home.
       const keepCurrentDashboard = currentProfileMatchesSession &&
         (!accountChanged || adoptUnboundGuest) && stepRef.current === "dashboard";
-      if (!keepCurrentDashboard) holdAuthPending();
+      // A refresh restores the open screen before this event arrives, so the
+      // loading screen that started the page must still be taken down here.
+      if (keepCurrentDashboard) releaseAuthPending();
+      else holdAuthPending();
       if (accountChanged || !currentProfileMatchesSession) {
         if (storageOwnerIdRef.current) void clearThumbnailCache(storageOwnerIdRef.current);
         setTutorSnapshot(null);
         parentRoutes.current.clear();
-        cloudReady.current = false;
-        syncPromise = null;
+        forgetAccountSync();
         activeUserIdRef.current = userId;
         storageOwnerIdRef.current = userId;
 
@@ -946,24 +1082,25 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         profileRef.current = ownedProfile;
         setProfile(ownedProfile);
       } else if (event === "SIGNED_IN") {
+        // Coming back to the tab repeats this event; a recent read is enough.
+        if (keepCurrentDashboard && cloudReady.current && Date.now() - lastSyncedAt < RESYNC_AFTER_MS) return;
         // A returning user may reauthenticate into the same account after a
         // session expiry; reload its cloud state before resuming.
-        cloudReady.current = false;
+        if (!keepCurrentDashboard) cloudReady.current = false;
         syncPromise = null;
       } else if (cloudReady.current) {
-        if (!keepCurrentDashboard) releaseAuthPending();
+        releaseAuthPending();
         return;
       }
 
       void (async () => {
-        const syncPromiseForAccount = sync();
+        const reading = sync();
         let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-        const timeoutPromise = new Promise<null>((resolve) => {
-          timeoutHandle = setTimeout(() => resolve(null), 8_000);
+        const gaveUp = new Promise<"slow">((resolve) => {
+          timeoutHandle = setTimeout(() => resolve("slow"), CLOUD_WAIT_MS);
         });
-        const syncResult = await Promise.race([syncPromiseForAccount, timeoutPromise]);
+        const outcome = await Promise.race([reading, gaveUp]);
         if (timeoutHandle) clearTimeout(timeoutHandle);
-        const didTimeOut = syncResult === null;
         if (cancelled || activeUserIdRef.current !== userId) return;
 
         const routeAfterSignIn = (syncedProfile: Profile) => {
@@ -999,23 +1136,60 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           go(readOnboardingStep(userId, session.user.email ?? undefined) ?? "goal");
         };
 
-        if (!keepCurrentDashboard) releaseAuthPending();
-        routeAfterSignIn(syncResult ?? profileRef.current);
-        if (didTimeOut) {
-          void syncPromiseForAccount.then((lateProfile) => {
+        if (keepCurrentDashboard) {
+          releaseAuthPending();
+          return;
+        }
+        const known = profileRef.current;
+        // Without a cloud read we may only carry on with what this device
+        // already knows about this account. Otherwise a student with a full
+        // account would be walked through setup as if they were new.
+        const deviceKnowsAccount = outcome === true || adoptUnboundGuest || known.setupComplete ||
+          !!readOnboardingStep(userId, session.user.email ?? undefined);
+        if (deviceKnowsAccount) {
+          releaseAuthPending();
+          routeAfterSignIn(known);
+          if (outcome !== true) {
+            toast.message("You're working offline", {
+              id: "offline-status",
+              description: "We couldn't load your account yet, so you're seeing the copy saved on this device.",
+            });
+          }
+        } else {
+          pendingRoute = routeAfterSignIn;
+          setAccountUnavailable(true);
+          releaseAuthPending();
+        }
+        if (outcome === "slow") {
+          void reading.then((ok) => {
+            if (!ok || cancelled || activeUserIdRef.current !== userId) return;
+            const waiting = pendingRoute;
+            pendingRoute = null;
             // A delayed restore must not hijack a screen the student opened.
-            if (lateProfile && stepRef.current !== "dashboard") routeAfterSignIn(lateProfile);
+            if (waiting) waiting(profileRef.current);
+            else if (stepRef.current !== "dashboard") routeAfterSignIn(profileRef.current);
           });
         }
       })().catch((err) => {
         console.error("[profile-store] account restore failed; continuing with owned cache", err);
-        if (!keepCurrentDashboard) releaseAuthPending();
+        releaseAuthPending();
       });
     });
+
+    // The first auth event normally arrives at once. If it never does, say so
+    // instead of leaving the loading screen up.
+    const silent = setTimeout(() => {
+      if (cancelled || heardFromAuth || !activeUserIdRef.current) return;
+      setAccountUnavailable(true);
+      releaseAuthPending();
+    }, SESSION_CHECK_LIMIT_MS);
 
     return () => {
       cancelled = true;
       if (authPendingWatchdog) clearTimeout(authPendingWatchdog);
+      clearTimeout(silent);
+      clearRetry();
+      window.removeEventListener("online", onOnline);
       sub.subscription.unsubscribe();
     };
   }, [hydrated]);
@@ -1027,7 +1201,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     const t = setTimeout(() => {
       void supabase.auth.getSession().then(({ data }) => {
         if (data.session?.user.id !== ownerId) return;
-        return import("@/lib/cloud-sync").then(({ pushCloudProfile }) => pushCloudProfile(profile));
+        return import("@/lib/cloud-sync").then(({ pushCloudProfile }) =>
+          pushCloudProfile(profile, { pruneCourses: cloudCoursesKnown.current }));
       });
     }, 800);
     return () => clearTimeout(t);
@@ -1162,6 +1337,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     activeDeckId,
     authPending,
     hydrated,
+    accountUnavailable,
     update,
     back,
     tutorSnapshot,
@@ -1170,13 +1346,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     go,
     navigate,
     resetSetup,
-  }), [profile, activeCourseCode, activeAttemptId, activeDeckId, authPending, hydrated, update, back, tutorSnapshot, recordStudyActivity, go, navigate, resetSetup]);
+  }), [profile, activeCourseCode, activeAttemptId, activeDeckId, authPending, hydrated, accountUnavailable, update, back, tutorSnapshot, recordStudyActivity, go, navigate, resetSetup]);
   const navigation = useMemo<NavigationCtx>(() => ({ step, view, navigate, go }), [step, view, navigate, go]);
 
   return (
     <ProfileDataContext.Provider value={profileData}>
       <NavigationContext.Provider value={navigation}>
-        {hydrated ? children : null}
+        {hydrated ? children : <SigningInScreen caption="Opening TrueFluency..." failed={sessionCheckFailed} />}
       </NavigationContext.Provider>
     </ProfileDataContext.Provider>
   );
@@ -1236,6 +1412,7 @@ export function StandaloneProfileProvider({ children, onExit }: { children: Reac
     activeAttemptId: null,
     activeDeckId: null,
     authPending: false,
+    accountUnavailable: false,
     hydrated: true,
     update,
     back: leave,

@@ -11,6 +11,7 @@
  * snapshot is simply omitted so the caller keeps its existing local value.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { chronological, latestTopicScores } from "@/lib/attempt-history";
 import type { Level, CatalogStatus } from "@/lib/uni-data";
 import type {
   Profile,
@@ -29,6 +30,15 @@ import type {
 
 export type CloudSnapshot = Partial<Profile> | null;
 
+export type CloudLoad = {
+  /** The cloud's copy, or null when this account has no cloud profile yet. */
+  snapshot: CloudSnapshot;
+  /** False when the course list could not be read: nothing may be deleted from it. */
+  coursesLoaded: boolean;
+  /** False when any part failed to load and is worth reading again. */
+  complete: boolean;
+};
+
 async function currentUserId(): Promise<string | null> {
   const { data } = await supabase.auth.getUser();
   return data.user?.id ?? null;
@@ -37,15 +47,18 @@ async function currentUserId(): Promise<string | null> {
 /* ---------------- Load ---------------- */
 
 /**
- * Pull everything for the signed-in user. Returns null when the user has no
- * cloud profile row yet (first sign-in), so the caller can migrate local data.
+ * Pull everything for the signed-in user. The snapshot is null only when the
+ * user has no cloud profile row yet (first sign-in), so the caller can migrate
+ * local data. If the account itself cannot be read this THROWS: "could not read"
+ * and "has nothing" must never look the same.
  *
  * Tables that fail are left OUT of the returned partial, so merging it over
  * the local profile keeps the local value instead of blanking it.
  */
-export async function loadCloudProfile(local?: Partial<Profile> | null): Promise<CloudSnapshot> {
-  const userId = await currentUserId();
-  if (!userId) return null;
+export async function loadCloudProfile(local?: Partial<Profile> | null): Promise<CloudLoad> {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  const userId = auth.user?.id;
+  if (!userId) throw new Error(`could not confirm the signed-in user: ${authError?.message ?? "no user"}`);
 
   const [profileRes, coursesRes, attemptsRes, questionsRes, analysisRes] = await Promise.all([
     supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
@@ -65,10 +78,14 @@ export async function loadCloudProfile(local?: Partial<Profile> | null): Promise
 
   if (profileRes.error) {
     console.error("[cloud-sync] profiles load failed", profileRes.error.message, profileRes.error);
-    return null;
+    throw new Error(`profiles load failed: ${profileRes.error.message}`);
   }
+  const complete = !coursesRes.error && !attemptsRes.error && !questionsRes.error && !analysisRes.error;
   const row = profileRes.data;
-  if (!row) return null;
+  if (!row) {
+    // Courses without a profile row are left alone rather than pruned.
+    return { snapshot: null, coursesLoaded: !coursesRes.error && !coursesRes.data?.length, complete };
+  }
 
   const rowLastActiveDate = row.last_active_date ?? row.last_qualifying_day ?? null;
   const localHasLaterStreak =
@@ -178,16 +195,14 @@ export async function loadCloudProfile(local?: Partial<Profile> | null): Promise
     const byId = new Map<string, MockAttempt>();
     for (const a of localAttempts) byId.set(a.id, a);
     for (const a of attempts) byId.set(a.id, a);
-    const merged = Array.from(byId.values()).sort((x, y) => y.submittedAt - x.submittedAt);
+    const merged = chronological(Array.from(byId.values()));
 
     if (!attempts.length && localAttempts.length) {
       console.warn("[cloud-sync] server returned 0 attempts; keeping local history");
     }
 
     snapshot.attempts = merged;
-    snapshot.topicScores = merged.flatMap((a) =>
-      a.topics.map((t) => ({ course: a.courseCode, topic: t.topic, score: t.score })),
-    );
+    snapshot.topicScores = latestTopicScores(merged);
   }
 
   if (questionsRes.error) {
@@ -223,7 +238,7 @@ export async function loadCloudProfile(local?: Partial<Profile> | null): Promise
     snapshot.courseTopicAnalysis = courseTopicAnalysis;
   }
 
-  return snapshot;
+  return { snapshot, coursesLoaded: !coursesRes.error, complete };
 }
 
 /* ---------------- Push ---------------- */
@@ -257,7 +272,11 @@ function toFailure(table: string, err: unknown): PushFailure {
   return { table, message, ...(e.code ? { code: e.code } : {}) };
 }
 
-export async function pushCloudProfile(profile: Profile): Promise<boolean> {
+export async function pushCloudProfile(
+  profile: Profile,
+  /** Delete cloud courses that are not on this device. Only safe after the cloud list has been read. */
+  options: { pruneCourses?: boolean } = {},
+): Promise<boolean> {
   const userId = await currentUserId();
   if (!userId) {
     LAST_PUSH_FAILURES = [{ table: "auth", message: "No signed-in session." }];
@@ -320,13 +339,15 @@ export async function pushCloudProfile(profile: Profile): Promise<boolean> {
 
     // Cleanup runs even when the local list is now empty, otherwise removing
     // the last course leaves it in the cloud and it reappears on next load.
-    const codes = profile.courses.map((c) => c.code);
-    let del = supabase.from("user_courses").delete().eq("user_id", userId);
-    if (codes.length) {
-      del = del.not("course_code", "in", `(${codes.map((c) => `"${c}"`).join(",")})`);
+    if (options.pruneCourses) {
+      const codes = profile.courses.map((c) => c.code);
+      let del = supabase.from("user_courses").delete().eq("user_id", userId);
+      if (codes.length) {
+        del = del.not("course_code", "in", `(${codes.map((c) => `"${c}"`).join(",")})`);
+      }
+      const { error: delErr } = await del;
+      if (delErr) console.error("[cloud-sync] course cleanup failed", delErr);
     }
-    const { error: delErr } = await del;
-    if (delErr) console.error("[cloud-sync] course cleanup failed", delErr);
   } catch (err) {
     failed.push(toFailure("user_courses", err));
     console.error("[cloud-sync] user_courses push failed", err);

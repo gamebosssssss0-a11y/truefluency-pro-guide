@@ -177,13 +177,39 @@ function errorText(text: string, status: number): string {
   return "Something went wrong with the payment service. Nothing was charged.";
 }
 
-async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${base()}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json", ...(await authHeader()) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
+/** A refusal or failure from the payment service. `status` is 0 when no answer arrived. */
+export class BillingError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = "BillingError";
+  }
+}
+
+// The free server can take most of a minute to wake up, so the limits are generous; they exist so that nothing waits for ever.
+const READ_LIMIT_MS = 70_000;
+const CHECKOUT_LIMIT_MS = 90_000;
+const VERIFY_LIMIT_MS = 30_000;
+
+async function call<T>(method: "GET" | "POST", path: string, body?: unknown, limitMs: number = READ_LIMIT_MS): Promise<T> {
+  const url = `${base()}${path}`;
+  const headers = { "Content-Type": "application/json", ...(await authHeader()) };
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), limitMs);
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: stop.signal });
+    text = await res.text();
+  } catch {
+    throw new BillingError(
+      stop.signal.aborted
+        ? "The payment service took too long to answer. Please try again."
+        : "We couldn't reach the payment service. Check your connection and try again.",
+      0,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 409) {
     try {
       const p = JSON.parse(text) as { code?: string; detail?: string; first_amount_naira?: number; recurring_amount_naira?: number | null; introductory?: boolean; terms_version?: string; first_renewal_label?: string | null };
@@ -194,14 +220,18 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
       if (e instanceof PriceChangedError) throw e;
     }
   }
-  if (!res.ok) throw new Error(errorText(text, res.status));
-  return JSON.parse(text) as T;
+  if (!res.ok) throw new BillingError(errorText(text, res.status), res.status);
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new BillingError("The payment service sent an unreadable answer. Please try again.", res.status);
+  }
 }
 
 export const getBillingStatus = () => call<BillingStatus>("GET", "/billing/status");
 
 export const startCheckout = (plan: BillingPlan, autoRenew: boolean, consent: Consent) =>
-  call<CheckoutResult>("POST", "/billing/checkout", { plan, auto_renew: autoRenew, consent });
+  call<CheckoutResult>("POST", "/billing/checkout", { plan, auto_renew: autoRenew, consent }, CHECKOUT_LIMIT_MS);
 
 export const getReceipt = (ref: string) => call<Receipt>("GET", `/billing/receipt/${encodeURIComponent(ref)}`);
 
@@ -226,7 +256,7 @@ export const adminSetPaymentProblemStatus = (id: string, body: { status: Payment
 
 /** `transactionId` is Flutterwave's own number from the return address: only a shortcut for the lookup. The server still checks that the answer carries OUR reference. */
 export const verifyPayment = (ref: string, transactionId?: string | null) =>
-  call<VerifyResult>("POST", "/billing/verify", { ref, ...(transactionId ? { transaction_id: transactionId } : {}) });
+  call<VerifyResult>("POST", "/billing/verify", { ref, ...(transactionId ? { transaction_id: transactionId } : {}) }, VERIFY_LIMIT_MS);
 
 export const cancelAutoRenew = () =>
   call<{ auto_renew: false; period_end: string | null; had_subscription: boolean }>("POST", "/billing/cancel");
@@ -261,6 +291,12 @@ export function readPaymentReturn(): string | null {
 
 let capturedReturnRef: string | null = null;
 let capturedTransactionId: string | null = null;
+let capturedCancelled = false;
+
+/** True when Flutterwave's return address says the student closed the payment page. A hint for the wording only: the server still checks. */
+export function readPaymentWasCancelled(): boolean {
+  return capturedCancelled;
+}
 
 /** Flutterwave's own transaction number from the return address (digits only), or null. Only a shortcut: the server never trusts it on its own. */
 export function readPaymentTransactionId(): string | null {
@@ -272,6 +308,7 @@ function readPaymentRefFromUrl(): string | null {
   const txn = params.get("transaction_id");
   if (txn && TRANSACTION_ID_PATTERN.test(txn)) capturedTransactionId = txn;
   const fromUrl = params.get("payment_ref");
+  if ((fromUrl || params.get("tx_ref")) && /^cancell?ed$/i.test(params.get("status") ?? "")) capturedCancelled = true;
   if (fromUrl && REF_PATTERN.test(fromUrl)) return fromUrl;
   // Flutterwave's own redirect names our reference `tx_ref`. Accept that and the other common names, but ONLY a value shaped like one of OUR references,
   // so nothing else can start a payment check.
@@ -294,6 +331,7 @@ export function lastCheckoutRef(): string | null {
 export function clearPaymentReturn(): void {
   capturedReturnRef = null;
   capturedTransactionId = null;
+  capturedCancelled = false;
   try { window.localStorage.removeItem(STORE_KEY); } catch { /* ignore */ }
   if (typeof window === "undefined") return;
   const url = new URL(window.location.href);

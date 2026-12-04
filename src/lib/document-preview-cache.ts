@@ -16,7 +16,7 @@ function openStore(): Promise<IDBDatabase | null> {
 }
 
 export function thumbnailCacheKey(ownerId: string, fileId: string, revision: string): string {
-  return `${ownerId}:${fileId}:${revision}:v1`;
+  return `${ownerId}:${fileId}:${revision}:v2`;
 }
 
 export async function getCachedThumbnail(key: string): Promise<string | null> {

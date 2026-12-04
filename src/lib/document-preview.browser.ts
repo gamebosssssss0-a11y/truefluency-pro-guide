@@ -2,6 +2,8 @@
 import { unzipSync, strFromU8 } from "fflate";
 
 export type PreviewSource = { url: string; headers?: Record<string, string>; cacheable?: boolean; textContent?: string };
+/** Wide enough to stay sharp on the full-width file cards, small enough for a low-memory phone. */
+const PREVIEW_WIDTH = 480;
 let running = 0;
 const waiters: Array<() => void> = [];
 
@@ -34,7 +36,7 @@ export async function renderDocumentPreview(canvas: HTMLCanvasElement, type: str
     if (!context) throw new Error("Document preview is unavailable.");
     if (type === "image") {
       const bitmap = await createImageBitmap(new Blob([buffer]));
-      try { signal.throwIfAborted(); canvas.width = 300; canvas.height = Math.round(300 * bitmap.height / bitmap.width); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); }
+      try { signal.throwIfAborted(); canvas.width = PREVIEW_WIDTH; canvas.height = Math.round(PREVIEW_WIDTH * bitmap.height / bitmap.width); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); }
       finally { bitmap.close(); }
       return;
     }
@@ -49,7 +51,7 @@ export async function renderDocumentPreview(canvas: HTMLCanvasElement, type: str
         const pdf = await task.promise;
         const page = await pdf.getPage(1);
         const base = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: 300 / base.width });
+        const viewport = page.getViewport({ scale: PREVIEW_WIDTH / base.width });
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
         await page.render({ canvas, canvasContext: context, viewport }).promise;
@@ -88,8 +90,10 @@ export async function renderDocumentPreview(canvas: HTMLCanvasElement, type: str
       throw new Error("Open this document to preview it.");
     }
     if (!paragraphs.length) throw new Error("Open this document to preview it.");
-    canvas.width = 300;
-    canvas.height = 400;
+    canvas.width = PREVIEW_WIDTH;
+    canvas.height = Math.round((PREVIEW_WIDTH * 4) / 3);
+    // The text layout below is drawn on a 300 by 400 page and scaled up.
+    context.setTransform(PREVIEW_WIDTH / 300, 0, 0, PREVIEW_WIDTH / 300, 0, 0);
     const tokens = getComputedStyle(document.documentElement);
     context.fillStyle = tokens.getPropertyValue("--tf-preview-paper").trim();
     context.fillRect(0, 0, 300, 400);
