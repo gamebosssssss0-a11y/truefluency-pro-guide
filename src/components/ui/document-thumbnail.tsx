@@ -88,13 +88,13 @@ export function DocumentThumbnail({ fileName, fileType, resolveSource, active = 
       if (target) { target.width = 0; target.height = 0; }
     };
   }, [shouldRender, fileName, fileType, fileId, revision, persistent, textContent, accountEpoch]);
-  return <div ref={root} className={cn("tf-document-thumbnail relative aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-lg border border-border bg-card", className)}>
+  return <div ref={root} className={cn("tf-document-thumbnail @container relative aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-lg border border-border bg-card", className)}>
     <canvas ref={canvas} className="hidden" />
     {image && authorized && active && (persistent || visible) ? <img src={image} alt={`First-page preview of ${fileName}`} className="h-full w-full object-cover object-top" /> : null}
     {status !== "ready" ? <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-2 text-center text-muted-foreground">
       <FileText className="size-6 text-accent" aria-hidden="true" />
       {status === "loading" ? <div aria-hidden="true" className="w-full space-y-1.5"><span className="loading-skeleton block h-1.5 w-4/5 rounded" /><span className="loading-skeleton block h-1.5 w-full rounded" /><span className="loading-skeleton block h-1.5 w-2/3 rounded" /></div>
-        : <span className="text-xs leading-4">Preview unavailable</span>}
+        : <span className="sr-only text-xs leading-4 @min-[5rem]:not-sr-only">Preview unavailable</span>}
     </div> : null}
     {peer ? <span title={`Shared by ${peer.alias}`} aria-label={`Shared by ${peer.alias}`} className="tf-peer-badge absolute bottom-1 right-1 grid size-7 place-items-center overflow-hidden rounded-full border border-accent/50 bg-card text-xs font-semibold text-foreground ring-2 ring-card">
       {peer.avatarUrl && !avatarFailed ? <img src={peer.avatarUrl} alt="" onError={() => setAvatarFailed(true)} className="size-full object-cover" />

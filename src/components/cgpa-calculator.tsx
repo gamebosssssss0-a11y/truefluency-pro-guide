@@ -16,6 +16,7 @@ import { Calculator, AlertCircle, Target, Info, ShieldCheck } from "lucide-react
 import { cn } from "@/lib/utils";
 import { CgpaCoursePicker, useCgpaCourseSelection } from "@/components/cgpa-course-picker";
 import { canonicalCourseCode } from "@/lib/course-code";
+import { cleanDecimal, cleanWhole } from "@/lib/number-input";
 
 /**
  * The real CGPA Calculator: the student enters what they actually scored, and
@@ -180,9 +181,12 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
     [profile.cgpaActual?.semesters, profile.cgpaActual?.scale, scale],
   );
 
+  // One of the two earlier figures without the other cannot be weighted: it would count as 0.00, or not at all.
+  const halfPrior = (priorCgpa === "" && Number(priorUnits) > 0) || (Number(priorCgpa) > 0 && !(Number(priorUnits) > 0));
+
   const liveResult = useMemo<LiveCgpaResult | null>(() => {
-    const prior = priorCgpa === "" ? 0 : Number(priorCgpa);
-    const priorU = priorUnits === "" ? 0 : Number(priorUnits);
+    const prior = halfPrior || priorCgpa === "" ? 0 : Number(priorCgpa);
+    const priorU = halfPrior || priorUnits === "" ? 0 : Number(priorUnits);
     if (
       !Number.isFinite(prior) ||
       prior < 0 ||
@@ -217,7 +221,7 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
       validCourseCount: validRows.length,
       selectedCourseCount: rows.length,
     };
-  }, [perCourse, priorCgpa, priorUnits, rows.length, scale]);
+  }, [perCourse, priorCgpa, priorUnits, halfPrior, rows.length, scale]);
 
   const savedPreviewMatches = Boolean(
     result &&
@@ -244,6 +248,10 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
     }
     if (!Number.isFinite(priorU) || priorU < 0) {
       setError("Previous credit units cannot be negative.");
+      return;
+    }
+    if (halfPrior) {
+      setError("Fill in both previous CGPA and units completed, or leave both blank.");
       return;
     }
     for (const row of perCourse) {
@@ -494,7 +502,7 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
               onKeyDown={moveToNextNumericField}
               placeholder="e.g. 3.42"
               value={priorCgpa}
-              onChange={(e) => setPriorCgpa(e.target.value)}
+              onChange={(e) => setPriorCgpa(cleanDecimal(e.target.value))}
             />
           </label>
           <label className="block">
@@ -508,13 +516,19 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
               onKeyDown={moveToNextNumericField}
               placeholder="e.g. 48"
               value={priorUnits}
-              onChange={(e) => setPriorUnits(e.target.value)}
+              onChange={(e) => setPriorUnits(cleanWhole(e.target.value))}
             />
           </label>
         </div>
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          First semester? Leave both blank and this becomes your first GPA.
-        </p>
+        {halfPrior ? (
+          <p role="status" className="mt-1.5 text-xs font-semibold text-foreground">
+            Enter both previous CGPA and units completed, or leave both blank. Until then the cumulative figure covers this semester only.
+          </p>
+        ) : (
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            First semester? Leave both blank and this becomes your first GPA.
+          </p>
+        )}
 
         {/* Scores */}
         <h2 className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -594,7 +608,7 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
                           onChange={(e) =>
                             setPercents((p) => ({
                               ...p,
-                              [canonicalCourseCode(c.code)]: e.target.value,
+                              [canonicalCourseCode(c.code)]: e.target.value.replace(/,/g, "."),
                             }))
                           }
                           aria-label={`Percentage score for ${c.code}`}

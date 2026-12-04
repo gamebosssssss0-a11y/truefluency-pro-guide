@@ -184,6 +184,25 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   );
 }
 
+/** One file per row: a wide first-page preview with its course code on top. */
+const WIDE_PREVIEW = "aspect-[16/10] w-full rounded-none border-0 shadow-none";
+
+function FilePreviewButton({ label, courseCode, onOpen, disabled, children }: {
+  label: string; courseCode: string; onOpen: () => void; disabled: boolean; children: React.ReactNode;
+}) {
+  return (
+    <button type="button" aria-label={label} onClick={onOpen} disabled={disabled}
+      className="relative block w-full text-left transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transform-none">
+      {children}
+      <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-primary/90 px-2.5 py-1 text-xs font-semibold text-primary-foreground">{courseCode}</span>
+    </button>
+  );
+}
+
+function SaveLabel({ saving, saved }: { saving: boolean; saved: boolean }) {
+  return <span aria-live="polite">{saving ? "Saving…" : saved ? "✓ Saved to locker" : "Save to locker"}</span>;
+}
+
 export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   const { navigate, profile, activeCourseCode, update } = useProfileData();
   const [rail, setRail] = useState<Rail>("locker");
@@ -230,6 +249,8 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   }, [active]);
 
   const [busy, setBusy] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set());
   // Attribution choices for the publish confirmation. Both start off every time.
   const [publishName, setPublishName] = useState(false);
   const [publishPhoto, setPublishPhoto] = useState(false);
@@ -342,17 +363,30 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [locker]);
 
-  const doPublish = async (file: LockerFile, published: boolean) => {
+  /** Runs one file action. A dropped connection must never leave every button disabled. */
+  const runFileAction = async <T,>(work: () => Promise<T>): Promise<T | null> => {
     setBusy(true);
-    const result = await setMaterialPublished({
+    try {
+      return await work();
+    } catch (error) {
+      console.error("[library] file action failed", error);
+      toast.error("That didn’t go through. Check your connection and try again.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doPublish = async (file: LockerFile, published: boolean) => {
+    const result = await runFileAction(() => setMaterialPublished({
       data: {
         materialId: file.id,
         published,
         showOwnerName: published ? publishName : false,
         showOwnerPhoto: published ? publishPhoto : false,
       },
-    });
-    setBusy(false);
+    }));
+    if (!result) return;
     setPublishTarget(null);
     setOwnerSheet(null);
     setPublishName(false);
@@ -363,9 +397,8 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   };
 
   const doCopyLink = async (file: LockerFile) => {
-    setBusy(true);
-    const result = await createOneFileLink({ data: { materialId: file.id } });
-    setBusy(false);
+    const result = await runFileAction(() => createOneFileLink({ data: { materialId: file.id } }));
+    if (!result) return;
     setOwnerSheet(null);
     if (!result.ok) { toast.error(result.reason); return; }
     const url = `${window.location.origin}/s/${result.token}`;
@@ -377,9 +410,8 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   };
 
   const doRevoke = async (token: string) => {
-    setBusy(true);
-    const result = await revokeOneFileLink({ data: { token } });
-    setBusy(false);
+    const result = await runFileAction(() => revokeOneFileLink({ data: { token } }));
+    if (!result) return;
     if (!result.ok) { toast.error(result.reason); return; }
     setLinkSheet(null);
     toast.success("Link revoked.");
@@ -514,10 +546,12 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   };
 
   const doSave = async (item: { id: string; course_code: string }) => {
-    setBusy(true);
-    const result = await savePeerFile({ data: { materialId: item.id, courseCode: item.course_code } });
-    setBusy(false);
+    setSavingId(item.id);
+    const result = await runFileAction(() => savePeerFile({ data: { materialId: item.id, courseCode: item.course_code } }));
+    setSavingId(null);
+    if (!result) return;
     if (!result.ok) { toast.error(result.reason); return; }
+    setSavedIds((ids) => new Set(ids).add(item.id));
     toast.success("Saved to your locker.");
     setPreview(null);
     void loadLocker();
@@ -583,11 +617,11 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
                 {lockerError ? <Card><button type="button" className="text-sm font-medium text-foreground underline" onClick={() => void loadLocker()}>Couldn't refresh your files. Retry</button></Card> : null}
                 <div className="flex items-center gap-3"><BackButton onBack={() => setOpenFolder(null)} /><span className="text-sm font-semibold text-foreground">My locker</span></div>
                 {(locker.filter((f) => canonicalCourseCode(f.course_code) === openFolder)).map((f) => (
-                  <Card key={f.id}>
-                    <div className="flex items-start justify-between gap-3">
-                      <Button variant="ghost" className="h-auto shrink-0 p-0" aria-label={`View ${f.file_name}`} onClick={() => void openPreview(f, false)} disabled={busy}>
-                        <DocumentThumbnail fileId={f.id} revision={f.created_at} persistent={!f.is_peer_copy} fileName={f.file_name} fileType={f.file_type} active={active && rail === "locker" && openFolder !== null} resolveSource={() => thumbnailSource(f.id, false)} peer={f.is_peer_copy ? { alias: f.peer_alias ?? "A peer" } : undefined} />
-                      </Button>
+                  <Card key={f.id} className="overflow-hidden !p-0">
+                    <FilePreviewButton label={`View ${f.file_name}`} courseCode={canonicalCourseCode(f.course_code)} onOpen={() => void openPreview(f, false)} disabled={busy}>
+                        <DocumentThumbnail className={WIDE_PREVIEW} fileId={f.id} revision={f.created_at} persistent={!f.is_peer_copy} fileName={f.file_name} fileType={f.file_type} active={active && rail === "locker" && openFolder !== null} resolveSource={() => thumbnailSource(f.id, false)} peer={f.is_peer_copy ? { alias: f.peer_alias ?? "A peer" } : undefined} />
+                    </FilePreviewButton>
+                    <div className="flex items-start justify-between gap-3 border-t border-border p-3">
                       <div className="min-w-0 flex-1">
                         <div>
                           <span className="break-words text-sm font-semibold text-foreground">{f.file_name}</span>
@@ -620,10 +654,17 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
               lockerError ? (
                 <ErrorCard title="We couldn't load your locker." body="Try again to refresh your files." actionLabel="Retry" onAction={() => void loadLocker()} />
               ) : (
-                <Card>
+                <Card className="flex flex-col items-center text-center">
                   <p className="text-sm text-muted-foreground">
                     Nothing in your locker yet. Upload a past paper or lecture note from a course to get started.
                   </p>
+                  <Button className="mt-3 min-h-11" onClick={() => {
+                    const first = profile.courses[0];
+                    if (first) navigate("course-detail", { courseCode: first.code });
+                    else navigate("add-course");
+                  }}>
+                    {profile.courses[0] ? `Upload to ${canonicalCourseCode(profile.courses[0].code)}` : "Add a course"}
+                  </Button>
                 </Card>
               )
             ) : (
@@ -686,12 +727,11 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
                 )}
 
                 {(shelfCourse ? (shelf?.items ?? []) : []).map((it) => (
-                  <Card key={it.id}>
-                    <div className="flex items-start gap-3">
-                      <Button variant="ghost" className="h-auto shrink-0 p-0" aria-label={`View ${it.file_name}`} onClick={() => void openPreview(it, true)} disabled={busy}>
-                        <DocumentThumbnail fileId={it.id} fileName={it.file_name} fileType={it.file_type} active={active && rail === "shelf" && Boolean(shelfCourse)} resolveSource={() => thumbnailSource(it.id, true)} peer={it.is_own ? undefined : { alias: it.peer_alias, avatarUrl: it.avatar_url }} />
-                      </Button>
-                      <div className="min-w-0 flex-1">
+                  <Card key={it.id} className="overflow-hidden !p-0">
+                    <FilePreviewButton label={`View ${it.file_name}`} courseCode={canonicalCourseCode(it.course_code)} onOpen={() => void openPreview(it, true)} disabled={busy}>
+                        <DocumentThumbnail className={WIDE_PREVIEW} fileId={it.id} fileName={it.file_name} fileType={it.file_type} active={active && rail === "shelf" && Boolean(shelfCourse)} resolveSource={() => thumbnailSource(it.id, true)} peer={it.is_own ? undefined : { alias: it.peer_alias, avatarUrl: it.avatar_url }} />
+                    </FilePreviewButton>
+                    <div className="border-t border-border p-3">
                         <span className="break-words text-sm font-semibold text-foreground">{it.file_name}</span>
                         <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{formatFileSize(it.size_bytes)} · Shared {formatFileDate(it.created_at)}</div>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -709,11 +749,10 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
                         <Eye className="mr-2 h-4 w-4" /> View
                       </Button>
                       {it.is_own ? null : (
-                        <Button className="min-h-11 bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => void doSave(it)} disabled={busy}>
-                          Save to locker
+                        <Button className="min-h-11 bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => void doSave(it)} disabled={busy || savedIds.has(it.id)}>
+                          <SaveLabel saving={savingId === it.id} saved={savedIds.has(it.id)} />
                         </Button>
                       )}
-                    </div>
                     </div>
                     </div>
                   </Card>
@@ -938,9 +977,9 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
             <Button
                className="mt-3 h-12 w-full bg-amber text-cream hover:bg-amber/90"
               onClick={() => preview && void doSave({ id: preview.id, course_code: preview.course_code })}
-              disabled={busy}
+              disabled={busy || savedIds.has(preview.id)}
             >
-              Save to locker
+              <SaveLabel saving={savingId === preview.id} saved={savedIds.has(preview.id)} />
             </Button>
           ) : (
             <p className="mt-3 text-center text-[12px] font-medium text-muted-foreground">View only</p>

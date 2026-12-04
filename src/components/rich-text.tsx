@@ -2,7 +2,7 @@
  * Small markdown renderer for assistant replies. Deliberately tiny — no new
  * markdown dependency — and it hands every text run to the existing
  * math-text.tsx so \( ... \) and \[ ... \] still render with KaTeX.
- * Handles: headings, lists, Markdown tables, **bold**, *italic*, and `code`.
+ * Handles: headings, lists, Markdown tables, ``` code blocks, **bold**, *italic*, and `code`.
  */
 import { MathText } from "@/components/math-text";
 
@@ -65,7 +65,11 @@ function Inline({ text }: { text: string }) {
 export function RichText({ children, tone = "default" }: { children: string | null | undefined; tone?: "default" | "canvas" }) {
   const canvas = tone === "canvas";
   const text = (children ?? "").replace(/\r\n/g, "\n");
-  const normalizedText = text.replace(/\\\[([\s\S]+?)\\\]/g, (_match, formula: string) => "\\[" + formula.replace(/\s+/g, " ").trim() + "\\]");
+  // Display formulas are joined onto one line, but never inside a code block (the odd pieces of this split).
+  const normalizedText = text
+    .split(/(^[ \t]*(?:```|~~~)[\s\S]*?(?:^[ \t]*(?:```|~~~)[^\n]*$|(?![\s\S])))/m)
+    .map((piece, i) => (i % 2 ? piece : piece.replace(/\\\[([\s\S]+?)\\\]/g, (_match, formula: string) => "\\[" + formula.replace(/\s+/g, " ").trim() + "\\]")))
+    .join("");
   const lines = normalizedText.split("\n");
 
   const blocks: React.ReactNode[] = [];
@@ -89,6 +93,21 @@ export function RichText({ children, tone = "default" }: { children: string | nu
   lines.forEach((raw, idx) => {
     if (consumedTableLines.has(idx)) return;
     const line = raw.trimEnd();
+    const fence = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fence) {
+      flushList();
+      // Everything up to the closing fence is shown exactly as written. While a reply is still arriving there is no
+      // closing fence yet, so the block runs to the end.
+      let end = idx + 1;
+      while (end < lines.length && !(lines[end] ?? "").trim().startsWith(fence[1] as string)) end += 1;
+      for (let i = idx; i <= end; i += 1) consumedTableLines.add(i);
+      blocks.push(
+        <pre key={`code-${idx}`} tabIndex={0} aria-label="Code" className="my-3 max-w-full overflow-x-auto whitespace-pre rounded-lg border border-border bg-secondary p-3 text-left font-mono text-[13px] font-normal leading-6 text-foreground">
+          <code>{lines.slice(idx + 1, end).join("\n")}</code>
+        </pre>,
+      );
+      return;
+    }
     const tableHeader = parseTableCells(line);
     const dividerLine = lines[idx + 1];
     const dividerCells = dividerLine ? parseTableCells(dividerLine) : null;

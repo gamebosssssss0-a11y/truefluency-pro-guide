@@ -269,7 +269,7 @@ export function IdentityScreen() {
             <Input id="tf-login-email" name="email" type="email" inputMode="email" required autoFocus={!savedEmail} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username email" placeholder="you@student.ui.edu.ng" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12" />
           </Field>
           <PasswordField id="tf-login-password" name="password" autoComplete="current-password" password={password} setPassword={setPassword} showPw={showPw} setShowPw={setShowPw} />
-          <a href="/reset" className="block text-right text-xs font-semibold text-primary hover:underline">Forgot password?</a>
+          <a href="/reset" className="ml-auto flex min-h-11 w-fit items-center text-xs font-semibold text-primary hover:underline">Forgot password?</a>
           {error ? <ErrorNote>{error}</ErrorNote> : null}
           <Button type="submit" className="h-12 w-full text-base" disabled={busy !== null}>
             {busy === "login" ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing in…</> : "Log In"}
@@ -375,9 +375,9 @@ function ErrorNote({ children }: { children: React.ReactNode }) {
 
 function SwitchLine({ text, cta, onClick }: { text: string; cta: string; onClick: () => void }) {
   return (
-    <p className="pt-1 text-center text-xs text-muted-foreground">
+    <p className="text-center text-xs text-muted-foreground">
       {text}{" "}
-      <button type="button" onClick={onClick} className="font-semibold text-primary hover:underline">
+      <button type="button" onClick={onClick} className="inline-flex min-h-11 items-center px-1 font-semibold text-primary hover:underline">
         {cta}
       </button>
     </p>

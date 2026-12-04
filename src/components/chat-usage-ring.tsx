@@ -16,7 +16,7 @@ const STROKE = 3;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-const PLAN_NAME: Record<string, string> = { free: "Free", trial: "Trial", core: "Prep", exam: "Mastery" };
+const PLAN_NAME: Record<string, string> = { free: "Free", trial: "Trial", core: "Core", exam: "Exam" };
 
 export function ChatUsageRing({ usage, className, onReset }: { usage: ChatUsage | null; className?: string; onReset?: () => void }) {
   const { nowMs } = useResetCountdown(usage, onReset);

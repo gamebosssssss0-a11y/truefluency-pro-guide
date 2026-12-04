@@ -588,20 +588,23 @@ export function FlashcardsReviewScreen() {
             {reviewMode === "cram" ? (
               <button type="button" onClick={movePastCramCard} className="mt-6 h-12 w-full rounded-full bg-amber text-sm font-semibold text-cream">Next</button>
             ) : hasRevealedAnswer ? (
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => void grade(1)} disabled={isGrading}
-                  className="h-12 rounded-full border-2 border-border text-sm font-semibold text-foreground disabled:opacity-60">
-                  Again
-                </button>
-                <button type="button" onClick={() => void grade(3)} disabled={isGrading}
-                  className="h-12 rounded-full bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-60">
-                  Got it
-                </button>
+              <div role="group" aria-label="How well did you remember it?" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {([
+                  [1, "Again", "border-2 border-destructive/50 text-foreground"],
+                  [2, "Hard", "border-2 border-border text-foreground"],
+                  [3, "Good", "bg-primary text-primary-foreground"],
+                  [4, "Easy", "border-2 border-accent bg-accent/15 text-foreground"],
+                ] as const).map(([rating, label, tone]) => (
+                  <button key={rating} type="button" onClick={() => void grade(rating)} disabled={isGrading}
+                    className={`min-h-12 rounded-full text-sm font-semibold transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60 motion-reduce:transform-none ${tone}`}>
+                    {label}
+                  </button>
+                ))}
               </div>
             ) : null}
 
             <p className="mt-4 text-center text-xs text-muted-foreground">
-              {reviewMode === "cram" ? "Tap to flip · swipe to move between cards" : hasRevealedAnswer ? "Swipe left for Again · right for Got it" : "Tap to see the answer."}
+              {reviewMode === "cram" ? "Tap to flip · swipe to move between cards" : hasRevealedAnswer ? "Swipe left for Again · right for Good" : "Tap to see the answer."}
             </p>
           </>
         )}

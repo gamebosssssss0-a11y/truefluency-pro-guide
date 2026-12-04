@@ -33,6 +33,9 @@ import { TeachingExplanationBlocks } from "@/components/teaching-explanation";
 import { canonicalCourseCode } from "@/lib/course-code";
 import { getStreakState } from "@/lib/streak-state";
 import { MockShareSheet } from "@/components/mock-share-sheet";
+import { MissedPractice } from "@/components/missed-practice";
+import { QuestionBoundary } from "@/components/question-boundary";
+import { missedQuestions } from "@/lib/attempt-history";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 // The analysis service accepts at most 60 questions per request.
@@ -631,7 +634,7 @@ export function MockConfigScreen() {
   const mockLimit = access?.dailyLimits.mock_sets ?? null;
   const mocksUsedToday = access?.usageToday.mock_sets ?? 0;
   const mockCapReached = !!access && mockLimit !== null && mocksUsedToday >= mockLimit;
-  const nextTierName = access?.tier === "exam" ? null : access?.tier === "free" ? "Prep" : "Mastery";
+  const nextTierName = access?.tier === "exam" ? null : access?.tier === "free" ? "Core" : "Exam";
 
   // Topic options come from THIS course's stored analysis, not from a
   // previously generated question set (which may belong to another course).
@@ -787,7 +790,7 @@ export function MockConfigScreen() {
                     ) : null}
                     <div className="font-display text-xl font-semibold text-foreground">{n}</div>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      {locked ? (n === EXAM_MAX_QUESTIONS ? "Mastery plan" : "Prep plan") : label}
+                      {locked ? (n === EXAM_MAX_QUESTIONS ? "Exam plan" : "Core plan") : label}
                     </div>
                   </button>
                 );
@@ -929,7 +932,7 @@ export function MockConfigScreen() {
           </div>
 
           <button type="button" onClick={resetToDefaults}
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             <RotateCcw className="h-3 w-3" /> Reset to default
           </button>
         </div>
@@ -999,7 +1002,7 @@ function ConfigSlider({ label, unit, value, min, max, step, onChange, hardCeilin
         </span>
       </div>
       <input type="range" min={min} max={hardCeiling ?? max} step={step} value={value}
-        onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-accent" />
+        onChange={(e) => onChange(Number(e.target.value))} className="h-11 w-full accent-accent" />
       <div className="mt-1 flex justify-between text-xs text-muted-foreground">
         <span>{min}</span>
         {hardCeiling && hardCeiling < max ? (
@@ -1018,6 +1021,14 @@ function ConfigSlider({ label, unit, value, min, max, step, onChange, hardCeilin
 }
 
 /* ---------- 3. Run screen ---------- */
+
+/** Changes only at 5 minutes, 1 minute and 30 seconds, so it is announced once at each. */
+function timeWarning(remaining: number, duration: number): string {
+  for (const [limit, words] of [[30, "30 seconds left"], [60, "1 minute left"], [300, "5 minutes left"]] as const) {
+    if (duration > limit && remaining <= limit) return words;
+  }
+  return "";
+}
 
 export function MockRunScreen() {
   const { profile, update, navigate, setTutorSnapshot, recordStudyActivity } = useProfile();
@@ -1092,14 +1103,23 @@ export function MockRunScreen() {
     return t.questionIds.map((id) => aiQuestions.find((q) => q.id === id)).filter(Boolean) as AIQuestion[];
   }, [t, aiQuestions]);
 
-  const submit = async () => {
+  const discardTest = () => {
+    if (!t || submittedRef.current) return;
+    submittedRef.current = true;
+    update({ inProgressTest: null });
+    navigate("mock-tests", { courseCode: t.courseCode });
+  };
+
+  const submit = async (trigger: "student" | "time-up" = "student") => {
     if (!t || submittedRef.current) return;
     const answeredBeforeSubmit = t.answers.filter((answer) => answer !== null && answer !== undefined).length;
     if (answeredBeforeSubmit === 0) {
-      submittedRef.current = true;
-      update({ inProgressTest: null });
-      toast.error("Answer at least one question before submitting.");
-      navigate("mock-tests", { courseCode: t.courseCode });
+      if (trigger === "student") {
+        toast.error("Answer at least one question before submitting. Your test is still here.");
+        return;
+      }
+      toast.error("Time ran out before any question was answered, so there was nothing to mark.");
+      discardTest();
       return;
     }
     submittedRef.current = true;
@@ -1223,7 +1243,7 @@ export function MockRunScreen() {
 
   useEffect(() => {
     if (!t) return;
-    if (remaining === 0) void submit();
+    if (remaining === 0) void submit("time-up");
   }, [remaining, t]);
 
   // Only repair legacy records that have no clock state. A deliberately paused
@@ -1360,6 +1380,7 @@ export function MockRunScreen() {
             <div role="timer" aria-label={`${mm} minutes ${ss} seconds remaining`} className={cn("shrink-0 whitespace-nowrap rounded-xl border border-border bg-card px-2.5 py-1.5 text-center font-display text-base font-semibold tabular-nums shadow-sm sm:px-3 sm:py-2 sm:text-lg", timerColor)}>
               {mm}:{String(ss).padStart(2, "0")}
             </div>
+            <span role="status" aria-live="polite" className="sr-only">{timeWarning(remaining, t.durationSec)}</span>
           </div>
         </div>
 
@@ -1380,6 +1401,7 @@ export function MockRunScreen() {
 
 
         {q ? (
+          <QuestionBoundary questionIndex={idx} onSkip={idx < questions.length - 1 ? () => move(1) : undefined}>
           <section
             key={`question-${idx}`}
             aria-label={`Question ${idx + 1}`}
@@ -1515,6 +1537,7 @@ export function MockRunScreen() {
               </div>
             </div>
           </section>
+          </QuestionBoundary>
         ) : null}
 
         <div aria-hidden="true" className="h-[calc(96px+env(safe-area-inset-bottom))]" />
@@ -1550,6 +1573,7 @@ export function MockRunScreen() {
           <QuestionMapSheet
             total={questions.length}
             answers={t.answers}
+            flagged={questions.map((question) => Boolean(question.flagged))}
             current={idx}
             onJump={jumpTo}
             onClose={() => setMapOpen(false)}
@@ -1560,6 +1584,8 @@ export function MockRunScreen() {
         {calcOpen ? <ScientificCalculatorSheet attemptId={calcSessionId} onClose={() => setCalcOpen(false)} /> : null}
         {confirmOpen ? (
           <SubmitConfirmSheet
+            total={questions.length}
+            onDiscard={() => { setConfirmOpen(false); discardTest(); }}
             unanswered={t.answers.flatMap((answer, questionIndex) => answer === null || answer === undefined ? [questionIndex] : [])}
             onClose={() => setConfirmOpen(false)}
             onReview={(questionIndex) => {
@@ -1574,9 +1600,10 @@ export function MockRunScreen() {
   );
 }
 
-/** Question map: green = answered, wine = unanswered, amber ring = current. */
-function QuestionMapSheet({ total, answers, current, onJump, onClose, onSubmit }: {
+/** Question map: green = answered, wine = unanswered, amber ring = current, gold dot = flagged. */
+function QuestionMapSheet({ total, answers, flagged, current, onJump, onClose, onSubmit }: {
   total: number;
+  flagged: boolean[];
   answers: (number | null)[];
   current: number;
   onJump: (i: number) => void;
@@ -1591,15 +1618,18 @@ function QuestionMapSheet({ total, answers, current, onJump, onClose, onSubmit }
           <SheetTitle className="text-sm">Question map</SheetTitle>
           <SheetDescription>Choose a question to review before submitting.</SheetDescription>
         </SheetHeader>
-        <div className="grid grid-cols-6 gap-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2">
           {Array.from({ length: total }).map((_, i) => {
             const isAnswered = answers[i] !== null && answers[i] !== undefined;
             return (
               <button
                 key={i}
+                type="button"
                 onClick={() => { onClose(); onJump(i); }}
+                aria-label={`Question ${i + 1}, ${isAnswered ? "answered" : "not answered"}${flagged[i] ? ", flagged for review" : ""}`}
+                aria-current={i === current ? "step" : undefined}
                 className={cn(
-                  "grid h-10 place-items-center rounded-xl border text-xs font-semibold tabular-nums transition",
+                  "relative grid h-11 place-items-center rounded-xl border text-xs font-semibold tabular-nums transition",
                   isAnswered
                     ? "border-success/40 bg-success/15 text-success"
                     : "border-destructive/40 bg-destructive/10 text-destructive",
@@ -1607,12 +1637,13 @@ function QuestionMapSheet({ total, answers, current, onJump, onClose, onSubmit }
                 )}
               >
                 {i + 1}
+                {flagged[i] ? <span aria-hidden="true" className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-card bg-accent" /> : null}
               </button>
             );
           })}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          {answered} answered · {total - answered} left
+          {answered} answered · {total - answered} left{flagged.some(Boolean) ? ` · ${flagged.filter(Boolean).length} flagged (gold dot)` : ""}
         </p>
         <Button size="lg" className="mt-3 w-full" onClick={onSubmit}>Submit test</Button>
       </SheetContent>
@@ -1620,12 +1651,29 @@ function QuestionMapSheet({ total, answers, current, onJump, onClose, onSubmit }
   );
 }
 
-function SubmitConfirmSheet({ unanswered, onReview, onSubmit, onClose }: {
+function SubmitConfirmSheet({ unanswered, total, onReview, onSubmit, onDiscard, onClose }: {
   unanswered: number[];
+  total: number;
+  onDiscard: () => void;
   onReview: (questionIndex: number) => void;
   onSubmit: () => void;
   onClose: () => void;
 }) {
+  if (unanswered.length >= total) {
+    return (
+      <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
+        <SheetContent side="bottom" className="mx-auto max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <SheetHeader className="text-left">
+            <DialogPod icon={AlertCircle} eyebrow="Nothing to mark yet" tone="warn" />
+            <SheetTitle className="mt-3 font-display text-xl font-bold">You haven’t answered any question</SheetTitle>
+            <SheetDescription className="mt-1 text-base">Answer at least one to get a result. Discarding removes this set for good.</SheetDescription>
+          </SheetHeader>
+          <Button size="lg" className="mt-4 min-h-11 w-full rounded-xl" onClick={onClose}>Keep answering</Button>
+          <Button size="lg" variant="outline" className="mt-2 min-h-11 w-full rounded-xl text-destructive" onClick={onDiscard}>Discard this test</Button>
+        </SheetContent>
+      </Sheet>
+    );
+  }
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent side="bottom" className="mx-auto max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
@@ -1657,7 +1705,8 @@ function SubmitConfirmSheet({ unanswered, onReview, onSubmit, onClose }: {
 export function MockResultScreen() {
   const { profile, navigate } = useProfile();
   const [shareOpen, setShareOpen] = useState(false);
-  const { access } = useEntitlement();
+  const [practising, setPractising] = useState(false);
+  const { access, explanationsUnlocked } = useEntitlement();
   const streak = getStreakState(profile, access?.watToday);
   const attempt = profile.attempts.find((a) => a.id === profile.lastResultId);
 
@@ -1669,6 +1718,20 @@ export function MockResultScreen() {
           <p className="mt-6 text-sm text-muted-foreground">No result to show.</p>
         </div>
       </div>
+    );
+  }
+
+  const missed = missedQuestions(attempt);
+  if (practising && missed.length) {
+    return (
+      <MissedPractice
+        questions={missed}
+        courseCode={attempt.courseCode}
+        onDone={() => setPractising(false)}
+        renderWhy={(question, picked) => explanationsUnlocked && question.explanation?.trim()
+          ? <WhyPanel explanation={question.explanation} pickedIndex={picked} correctIndex={question.correct_index} />
+          : null}
+      />
     );
   }
 
@@ -1757,6 +1820,12 @@ export function MockResultScreen() {
           {attempt.flaggedQuestionIndexes?.length ? `Review missed and flagged questions (${attempt.flaggedQuestionIndexes.length} flagged)` : "Review missed and flagged questions"}
         </Button>
 
+        {missed.length ? (
+          <Button size="lg" variant="outline" className="mt-2 min-h-11 w-full" onClick={() => setPractising(true)}>
+            Practise missed questions ({missed.length})
+          </Button>
+        ) : null}
+
         <Button size="lg" variant="outline" className="mt-2 w-full" disabled={!attempt.questions?.length} onClick={() => setShareOpen(true)}>
           <span className="mr-2">↗</span>Share mock
         </Button>
@@ -1782,8 +1851,21 @@ export function AttemptReviewScreen() {
   const { profile, navigate, update, activeAttemptId } = useProfile();
   const { explanationsUnlocked } = useEntitlement();
   const [reviewIndex, setReviewIndex] = useState(0);
-  const [reviewFilter, setReviewFilter] = useState<"all" | "missed" | "correct">("all");
+  const [reviewFilter, setReviewFilter] = useState<"all" | "missed" | "correct" | "flagged">("all");
+  const [oneAtATime, setOneAtATime] = useState(false);
   const questionRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stepReview = useRef<(delta: number) => void>(() => undefined);
+  useEffect(() => {
+    if (!oneAtATime) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [role='dialog']")) return;
+      stepReview.current(event.key === "ArrowRight" ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [oneAtATime]);
   const attempt = profile.attempts.find((a) => a.id === activeAttemptId);
 
 
@@ -1837,6 +1919,21 @@ export function AttemptReviewScreen() {
     });
     toast.message("Result updated", { description: `Question ${questionIndex + 1} was confirmed invalid and removed from scoring.` });
   };
+
+  const visible = questions.map((_, i) => i).filter((i) => {
+    const invalid = invalidIndexes.includes(i);
+    const right = answers[i] !== null && answers[i] !== undefined && answers[i] === questions[i].correct_index;
+    if (reviewFilter === "missed") return !invalid && !right;
+    if (reviewFilter === "correct") return !invalid && right;
+    if (reviewFilter === "flagged") return Boolean(questions[i].flagged);
+    return true;
+  });
+  const position = Math.max(0, visible.indexOf(reviewIndex));
+  stepReview.current = (delta) => {
+    const next = visible[Math.max(0, Math.min(visible.length - 1, position + delta))];
+    if (next !== undefined) setReviewIndex(next);
+  };
+  const shown = oneAtATime ? visible.slice(position, position + 1) : visible;
 
   return (
     <div className="study-utility-page tf-visual-phase2 min-h-screen">
@@ -1901,13 +1998,15 @@ export function AttemptReviewScreen() {
         {questions.length > 0 ? (() => {
           const correctCount = questions.filter((q, i) => !invalidIndexes.includes(i) && answers[i] != null && answers[i] === q.correct_index).length;
           const missedCount = questions.filter((q, i) => !invalidIndexes.includes(i) && (answers[i] == null || answers[i] !== q.correct_index)).length;
-          const opts = [
-            { key: "all" as const, label: `All (${questions.length})` },
-            { key: "missed" as const, label: `Missed (${missedCount})` },
-            { key: "correct" as const, label: `Correct (${correctCount})` },
+          const flaggedCount = questions.filter((q) => q.flagged).length;
+          const opts: { key: typeof reviewFilter; label: string }[] = [
+            { key: "all", label: `All (${questions.length})` },
+            { key: "missed", label: `Missed (${missedCount})` },
+            { key: "correct", label: `Correct (${correctCount})` },
+            ...(flaggedCount ? [{ key: "flagged" as const, label: `Flagged (${flaggedCount})` }] : []),
           ];
           return (
-            <div role="tablist" aria-label="Filter questions" className="mt-4 grid grid-cols-3 gap-1 rounded-2xl border border-border bg-card p-1">
+            <div role="tablist" aria-label="Filter questions" className={cn("mt-4 grid gap-1 rounded-2xl border border-border bg-card p-1", flaggedCount ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
               {opts.map((o) => (
                 <button
                   key={o.key}
@@ -1928,6 +2027,13 @@ export function AttemptReviewScreen() {
         })() : null}
 
 
+        {questions.length > 1 ? (
+          <div role="group" aria-label="Review layout" className="mt-2 grid grid-cols-2 gap-2">
+            <Button type="button" variant={oneAtATime ? "outline" : "secondary"} aria-pressed={!oneAtATime} className="min-h-11" onClick={() => setOneAtATime(false)}>All in a list</Button>
+            <Button type="button" variant={oneAtATime ? "secondary" : "outline"} aria-pressed={oneAtATime} className="min-h-11" onClick={() => { setOneAtATime(true); if (visible[position] !== undefined) setReviewIndex(visible[position]); }}>One at a time</Button>
+          </div>
+        ) : null}
+
         {questions.length === 0 ? (
           <div className="mt-5 rounded-2xl border border-dashed border-border bg-card/60 p-4 text-center text-xs text-muted-foreground">
             This attempt was recorded before question-by-question review was available, so its
@@ -1935,12 +2041,12 @@ export function AttemptReviewScreen() {
           </div>
         ) : (
           <div className="mt-5 space-y-3">
-            {questions.map((q, i) => {
+            {visible.length === 0 ? <p className="text-center text-sm text-muted-foreground">No questions in this view.</p> : null}
+            {shown.map((i) => {
+              const q = questions[i];
               const selected = answers[i] ?? null;
               const invalid = invalidIndexes.includes(i);
               const isCorrect = selected !== null && selected !== undefined && selected === q.correct_index;
-              if (reviewFilter === "missed" && (invalid || isCorrect)) return null;
-              if (reviewFilter === "correct" && (invalid || !isCorrect)) return null;
               return (
                 <div
                   key={`${q.id}-${i}`}
@@ -2043,6 +2149,13 @@ export function AttemptReviewScreen() {
                 </div>
               );
             })}
+            {oneAtATime && visible.length ? (
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <Button type="button" variant="outline" className="min-h-11" disabled={position === 0} onClick={() => stepReview.current(-1)}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button>
+                <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{position + 1} of {visible.length}</span>
+                <Button type="button" variant="outline" className="min-h-11" disabled={position >= visible.length - 1} onClick={() => stepReview.current(1)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>
+              </div>
+            ) : null}
           </div>
         )}
 
@@ -2092,7 +2205,7 @@ function ReviewMiniMap({
           <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-wine" /> Wrong or blank</span>
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-6 gap-1.5">
+      <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5">
         {questions.map((q, i) => {
           const right = (answers[i] ?? null) === q.correct_index;
           return (
@@ -2102,7 +2215,7 @@ function ReviewMiniMap({
               onClick={() => onPick(i)}
               aria-label={`Question ${i + 1}, ${right ? "correct" : "wrong or blank"}${q.flagged ? ", flagged for review" : ""}`}
               className={cn(
-                "grid h-8 place-items-center rounded-lg border bg-card text-xs font-semibold",
+                "grid h-11 place-items-center rounded-lg border bg-card text-xs font-semibold",
                 right ? "border-good/50 text-good" : "border-wine/50 text-wine",
                 q.flagged && "ring-1 ring-warning",
                 current === i && "ring-2 ring-amber ring-offset-1 ring-offset-cream",

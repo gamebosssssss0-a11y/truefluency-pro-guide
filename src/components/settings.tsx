@@ -132,11 +132,11 @@ export function AccountScreen() {
   const { access } = useEntitlement();
   const planLabel =
     access?.tier === "exam"
-      ? "Mastery"
+      ? "Exam"
       : access?.tier === "core"
-        ? "Prep"
+        ? "Core"
         : access?.tier === "trial"
-          ? "Prep trial"
+          ? "Core trial"
           : "Free";
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);

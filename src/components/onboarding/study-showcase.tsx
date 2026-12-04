@@ -102,7 +102,7 @@ export function StudyShowcase() {
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              Free includes 2 Tutor sessions a day; Prep and Mastery have no Tutor limit.
+              Free includes 2 Tutor sessions a day; Core and Exam have no Tutor limit.
             </p>
           </TabsContent>
           <TabsContent

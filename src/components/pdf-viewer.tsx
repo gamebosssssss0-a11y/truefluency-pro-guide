@@ -151,7 +151,7 @@ function ScrollPage({
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
         canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.style.height = "auto";   // follows the painted shape, even if the width is capped to the screen
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         setPageHeight(Math.floor(viewport.height));
         const task = p.render({ canvasContext: ctx, viewport });
@@ -190,14 +190,14 @@ function ScrollPage({
     <div
       ref={(el) => register(pageNumber, el)}
       data-page={pageNumber}
-      className="mx-auto mb-2 flex w-full min-w-0 justify-center px-1"
+      className="mx-auto mb-2 flex w-full min-w-0 px-1"
       style={active || (distance <= 8 && hasPainted) ? undefined : { height: pageHeight ?? estimatedPageHeight }}
     >
       {active || (distance <= 8 && hasPainted) ? (
-        <canvas ref={canvasRef} className="tf-pdf-paper block max-w-full rounded-lg bg-white" />
+        <canvas ref={canvasRef} className={`tf-pdf-paper mx-auto block shrink-0 self-start rounded-lg bg-white ${zoom > 1 ? "" : "max-w-full"}`} />
       ) : (
         <div
-          className="tf-pdf-paper animate-pulse rounded-lg bg-card"
+          className="tf-pdf-paper mx-auto shrink-0 animate-pulse rounded-lg bg-card"
           style={{ width: boxWidth, height: pageHeight ?? estimatedPageHeight }}
         />
       )}
@@ -248,6 +248,16 @@ export function PdfViewer({
   const [pageAspect, setPageAspect] = useState(Math.SQRT2);
   const [zoom, setZoom] = useState(1);
   const [scannedNotice, setScannedNotice] = useState(false);
+  const [pinched, setPinched] = useState(false);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const read = () => setPinched(view.scale > 1.05);
+    read();
+    view.addEventListener("resize", read);
+    return () => view.removeEventListener("resize", read);
+  }, []);
+  const zoomedIn = zoom > 1 || pinched;
   useEffect(() => { setScannedNotice(false); }, [page]);
 
   pageRef.current = page;
@@ -353,7 +363,10 @@ export function PdfViewer({
     const el = wrapRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const measure = () => setWidth(el.clientWidth);
+    const measure = () => {
+      const style = getComputedStyle(el);
+      setWidth(el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0));
+    };
     measure();
     const ro = new ResizeObserver(() => {
       if (timer) clearTimeout(timer);
@@ -402,7 +415,7 @@ export function PdfViewer({
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
         canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.style.height = "auto";
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const task = p.render({ canvasContext: ctx, viewport });
         renderTask = task;
@@ -534,7 +547,7 @@ export function PdfViewer({
   // Horizontal swipes page through the PDF on touch devices. Vertical gestures
   // remain native scrolling, and the expanded continuous reader keeps its scroll UX.
   const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (expanded || status !== "ready" || event.touches.length !== 1) {
+    if (expanded || zoomedIn || status !== "ready" || event.touches.length !== 1) {
       touchStartRef.current = null;
       return;
     }
@@ -640,7 +653,7 @@ export function PdfViewer({
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         className="tf-pdf-desk min-w-0 flex-1 overflow-y-auto p-3 pb-[calc(96px+env(safe-area-inset-bottom))] transition-colors sm:p-6 sm:pb-[calc(96px+env(safe-area-inset-bottom))]"
-        style={!expanded && status === "ready" ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        style={!expanded && !zoomedIn && status === "ready" ? { touchAction: "pan-y pinch-zoom" } : undefined}
       >
         {status === "loading" ? (
           <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 pt-2" role="status" aria-label="Opening your file">
@@ -672,7 +685,7 @@ export function PdfViewer({
             />
           ))
         ) : (
-          <canvas ref={canvasRef} className={expanded || status !== "ready" ? "hidden" : "tf-pdf-paper mx-auto block max-w-full rounded-lg bg-white"} />
+          <canvas ref={canvasRef} className={expanded || status !== "ready" ? "hidden" : `tf-pdf-paper mx-auto block rounded-lg bg-white ${zoom > 1 ? "" : "max-w-full"}`} />
         )}
 
         {scannedNotice ? (

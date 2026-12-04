@@ -36,7 +36,7 @@ export function DisclaimerScreen() {
 
         <button
           onClick={() => setExpanded((v) => !v)}
-          className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-amber"
+          className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-primary hover:text-amber"
         >
           {expanded ? "Hide full version" : "Read full version"}
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -92,7 +92,7 @@ export function DisclaimerViewScreen() {
 
         <button
           onClick={() => setExpanded((v) => !v)}
-          className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-amber"
+          className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-primary hover:text-amber"
         >
           {expanded ? "Hide full version" : "Read full version"}
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}

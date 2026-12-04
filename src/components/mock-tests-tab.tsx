@@ -272,7 +272,7 @@ export function MockTestsScreen({ active = true }: { active?: boolean } = {}) {
           </h2>
           <button
             onClick={() => navigate("test-history")}
-            className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent/80"
+            className="-my-3 inline-flex min-h-11 items-center gap-1 px-1 text-xs font-medium text-accent hover:text-accent/80"
           >
             <History className="h-3 w-3" /> Full history
           </button>
@@ -530,16 +530,18 @@ export function TestHistoryScreen() {
                     </>
                   ) : null}
 
-                  <div className="mt-3 grid grid-cols-3 gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <Button
                       variant="outline"
                       size="sm"
+                      className="flex-auto"
                       onClick={() => navigate("attempt-review", { attemptId: a.id })}
                     >
                       Review
                     </Button>
                     <Button
                       size="sm"
+                      className="flex-auto"
                       onClick={() => {
                         if (a.settings) {
                           update({
@@ -554,7 +556,7 @@ export function TestHistoryScreen() {
                     >
                       <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Retake
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => { setShareAttemptId(a.id); setShareOpen(true); }}>Share</Button>
+                    <Button variant="outline" size="sm" className="flex-auto" onClick={() => { setShareAttemptId(a.id); setShareOpen(true); }}>Share</Button>
                   </div>
                 </div>
                 );
@@ -585,7 +587,7 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+        "inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-medium transition",
         on
           ? "border-accent bg-accent/15 text-accent"
           : "border-border bg-background text-muted-foreground hover:border-accent/50",

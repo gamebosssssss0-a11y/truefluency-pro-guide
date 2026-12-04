@@ -112,7 +112,7 @@ export function PaymentProblemSheet({
             <div>
               <label htmlFor="pp-ref" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Which payment? (optional)</label>
               <AppSelect id="pp-ref" value={ref} onValueChange={setRef} className="bg-background"
-                options={[{ value: "", label: "Not sure / no particular payment" }, ...receipts.map((r) => ({ value: r.ref, label: `${when(r.paid_at)} · ${r.plan === "exam" ? "Mastery" : "Prep"} · ${formatNaira(r.amount_naira)} · ${r.ref}` })), ...(presetRef && !receipts.some((r) => r.ref === presetRef) ? [{ value: presetRef, label: `Payment ${presetRef}` }] : [])]} />
+                options={[{ value: "", label: "Not sure / no particular payment" }, ...receipts.map((r) => ({ value: r.ref, label: `${when(r.paid_at)} · ${r.plan === "exam" ? "Exam" : "Core"} · ${formatNaira(r.amount_naira)} · ${r.ref}` })), ...(presetRef && !receipts.some((r) => r.ref === presetRef) ? [{ value: presetRef, label: `Payment ${presetRef}` }] : [])]} />
               <p className="mt-1 text-xs text-muted-foreground">Only your own payments can be chosen.</p>
             </div>
 

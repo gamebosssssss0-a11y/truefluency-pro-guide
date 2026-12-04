@@ -71,7 +71,7 @@ export function PolicyLinks({ tabs = ["privacy", "refund", "cookies"], className
       {tabs.map((t, n) => (
         <span key={t}>
           {n > 0 ? <span aria-hidden="true"> · </span> : null}
-          <button type="button" onClick={() => setOpen(t)} className="font-medium text-foreground underline underline-offset-2 hover:text-accent-ink">
+          <button type="button" onClick={() => setOpen(t)} className="inline-block py-2 font-medium text-foreground underline underline-offset-2 hover:text-accent-ink">
             {TITLES[t]}
           </button>
         </span>

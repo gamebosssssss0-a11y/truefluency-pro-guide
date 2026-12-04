@@ -23,6 +23,7 @@ import {
 import { HeaderLogo } from "@/components/brand";
 import { ReceiptSheet } from "@/components/receipt-sheet";
 import { PaymentProblemSheet } from "@/components/payment-problem";
+import { clearPaymentReportAsk, paymentReportAsked } from "@/lib/payment-report-ask";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useEntitlement } from "@/hooks/use-entitlement";
 import {
@@ -40,11 +41,21 @@ import {
   FOUNDING_USER_LIMIT,
 } from "@/lib/entitlements";
 import {
-  cancelAutoRenew, clearPaymentReturn, getBillingStatus, readPaymentReturn, readPaymentTransactionId, rememberCheckout,
-  PriceChangedError, chargeTiming, startCheckout, verifyPayment, type BillingPlan, type BillingStatus, type Consent,
+  cancelAutoRenew, clearPaymentReturn, getBillingStatus, readPaymentReturn, readPaymentTransactionId, readPaymentWasCancelled,
+  rememberCheckout, PriceChangedError, chargeTiming, startCheckout, verifyPayment, type BillingPlan, type BillingStatus, type Consent,
 } from "@/lib/billing-api";
+import { CANCELLED_CHECK_DELAYS_MS, MANUAL_CHECK_DELAYS_MS, RETURN_CHECK_DELAYS_MS, checkPayment } from "@/lib/payment-check";
 
-type Step = "offer" | "plans" | "review" | "redirecting" | "verifying" | "success" | "pending" | "failed";
+type Step = "offer" | "plans" | "review" | "redirecting" | "verifying" | "success" | "pending" | "failed" | "left" | "attention";
+
+type Attention = "needs_review" | "underpaid" | "refund_due" | "unknown";
+
+const ATTENTION_TEXT: Record<Attention, { title: string; body: string }> = {
+  needs_review: { title: "A person needs to check this payment", body: "Your plan hasn’t started yet. Please report it and don’t pay again." },
+  underpaid: { title: "Less than the full price arrived", body: "Your plan hasn’t started. Please report it so it can be checked, and don’t pay again yet." },
+  refund_due: { title: "This payment needs a refund", body: "It arrived but couldn’t be turned into a plan. Please report it so it can be sorted out." },
+  unknown: { title: "We couldn’t find that payment", body: "It isn’t on this account. If you used another account, sign in to that one. If money left your account, please report it." },
+};
 
 // Study Chat is sold by usage, not by a number of replies: Free has a daily usage, Core 2x that, Exam 4x.
 const CHAT_USAGE_LINE: Record<"free" | BillingPlan, string> = {
@@ -87,7 +98,7 @@ function formatDate(iso?: string | null): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
 }
 
-const planName = (p?: string | null) => (p === "exam" ? "Mastery" : p === "core" ? "Prep" : "Free");
+const planName = (p?: string | null) => (p === "exam" ? "Exam" : p === "core" ? "Core" : "Free");
 
 /** Shown ONLY to an authorised test account (the server decides): the payment is a Flutterwave TEST payment with fake money. */
 function TestModeNotice() {
@@ -109,12 +120,26 @@ export function UpgradeScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stopOpen, setStopOpen] = useState(false);
-  const [done, setDone] = useState<{ plan?: BillingPlan; periodEnd?: string | null; autoRenew?: boolean | null; nextAmount?: number | null; nextRenewalLabel?: string | null; renewalLeadDays?: number | null; receiptNo?: string | null; introductory?: boolean | null } | null>(null);
+  const [done, setDone] = useState<{ ref?: string; plan?: BillingPlan; periodEnd?: string | null; autoRenew?: boolean | null; nextAmount?: number | null; nextRenewalLabel?: string | null; renewalLeadDays?: number | null; receiptNo?: string | null; introductory?: boolean | null } | null>(null);
   // The student's explicit agreement to the amounts and schedule shown on the review screen. Never pre-ticked, reset when anything changes.
   const [agreed, setAgreed] = useState(false);
   const [receiptRef, setReceiptRef] = useState<string | null>(null);
-  const [problem, setProblem] = useState<{ open: boolean; ref: string | null }>({ open: false, ref: null });
-  const returned = useRef<string | null>(readPaymentReturn());
+  const [problem, setProblem] = useState<{ open: boolean; ref: string | null }>(() => ({ open: paymentReportAsked(), ref: null }));
+  useEffect(clearPaymentReportAsk, []);
+  // The payment being looked at: the one this browser came back from, or the one it last started.
+  const [current, setCurrent] = useState<{ ref: string; transactionId: string | null } | null>(() => {
+    const ref = readPaymentReturn();
+    return ref ? { ref, transactionId: readPaymentTransactionId() } : null;
+  });
+  const cameBackCancelled = useRef(readPaymentWasCancelled());
+  const [termsState, setTermsState] = useState<"loading" | "ready" | "error">("loading");
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [attention, setAttention] = useState<Attention>("needs_review");
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  /** True from the tap on Pay until the attempt is given up; stops a second tap and lets Back from Flutterwave recover. */
+  const paying = useRef(false);
+  const payAttempt = useRef(0);
+  const checkRun = useRef(0);
   const [isActivatingTrial, setIsActivatingTrial] = useState(false);
   const canClaimTrial = access?.tier === "free" && access.trialClaimed === false;
   const handleClaimTrial = async () => {
@@ -122,7 +147,7 @@ export function UpgradeScreen() {
     setIsActivatingTrial(true);
     try {
       await startFreeTrialFn();
-      toast.success("Your 7-day Prep trial is active!");
+      toast.success("Your 7-day Core trial is active!");
       await refreshAccess().catch(() => undefined);
     } catch (e) {
       toast.error((e as Error).message || "Could not activate your trial.");
@@ -132,8 +157,8 @@ export function UpgradeScreen() {
   };
   const trialCard = canClaimTrial ? (
     <section aria-label="Free trial" className="mt-5 rounded-3xl border-2 border-accent/60 bg-card p-5 shadow-sm">
-      <span className="inline-flex rounded-full bg-accent/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-ink">TrueFluency Prep</span>
-      <h2 className="mt-2 font-display text-xl font-bold text-foreground">Try Prep free for 7 days</h2>
+      <span className="inline-flex rounded-full bg-accent/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-ink">TrueFluency Core</span>
+      <h2 className="mt-2 font-display text-xl font-bold text-foreground">Try Core free for 7 days</h2>
       <Button
         onClick={() => void handleClaimTrial()}
         disabled={isActivatingTrial}
@@ -147,50 +172,77 @@ export function UpgradeScreen() {
   ) : null;
 
   const loadStatus = useCallback(async () => {
+    setTermsState("loading");
     try {
       setStatus(await getBillingStatus());
+      setTermsState("ready");
     } catch {
-      setStatus(null);
+      // Keep whatever was already on screen; the review step offers a retry.
+      setTermsState("error");
     }
   }, []);
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
+  useEffect(() => {
+    const retry = () => void loadStatus();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [loadStatus]);
 
   // Coming back from Flutterwave: ask the backend (which asks Flutterwave) whether the payment went through.
-  const check = useCallback(async (ref: string, attempts: number) => {
-    for (let i = 0; i < attempts; i += 1) {
-      try {
-        const out = await verifyPayment(ref, readPaymentTransactionId());
-        if (out.state === "success") {
-          clearPaymentReturn();
-          setDone({ plan: out.plan, periodEnd: out.period_end, autoRenew: out.auto_renew, nextAmount: out.next_amount_naira ?? null, nextRenewalLabel: out.next_renewal_label ?? null, renewalLeadDays: out.renewal_lead_days ?? null, receiptNo: out.receipt_no ?? null, introductory: out.introductory ?? null });
-          setStep("success");
-          void refreshAccess().catch(() => undefined);
-          void loadStatus();
-          return;
-        }
-        if (out.state === "failed" || out.state === "abandoned") {
-          clearPaymentReturn();
-          setStep("failed");
-          return;
-        }
-        if (["needs_review", "underpaid", "refund_due", "unknown_ref"].includes(out.state)) {
-          setStep("pending");
-          return;
-        }
-      } catch (e) {
-        setError((e as Error).message);
-      }
-      await new Promise((r) => setTimeout(r, 3000));
+  const check = useCallback(async (payment: { ref: string; transactionId: string | null }, delays: readonly number[], cancelled = false) => {
+    const run = ++checkRun.current;
+    setCurrent(payment);
+    setCheckNote(null);
+    setStep("verifying");
+    const outcome = await checkPayment({
+      verify: () => verifyPayment(payment.ref, payment.transactionId),
+      delays,
+      isCurrent: () => checkRun.current === run,
+    });
+    if (outcome.kind === "stale") return;
+    // Keep the return address only while the server has not answered at all, so a reload tries again.
+    if (!(outcome.kind === "pending" && !outcome.answered)) clearPaymentReturn();
+    if (outcome.kind === "success") {
+      const out = outcome.result;
+      setDone({ ref: payment.ref, plan: out.plan, periodEnd: out.period_end, autoRenew: out.auto_renew, nextAmount: out.next_amount_naira ?? null, nextRenewalLabel: out.next_renewal_label ?? null, renewalLeadDays: out.renewal_lead_days ?? null, receiptNo: out.receipt_no ?? null, introductory: out.introductory ?? null });
+      setStep("success");
+      void refreshAccess().catch(() => undefined);
+    } else if (outcome.kind === "failed") {
+      setStep(cancelled ? "left" : "failed");
+    } else if (outcome.kind === "unknown" || outcome.kind === "review") {
+      setAttention(outcome.kind === "unknown" ? "unknown" : outcome.state);
+      setStep("attention");
+    } else if (cancelled && outcome.answered && !outcome.limited) {
+      setStep("left");
+    } else {
+      setCheckNote(outcome.limited ? "We’ve checked several times. Please wait a little while before checking again." : outcome.problem);
+      setStep("pending");
     }
-    setStep("pending");
+    void loadStatus();
   }, [loadStatus, refreshAccess]);
 
   useEffect(() => {
-    const ref = returned.current;
-    if (ref) void check(ref, 20);
+    const cancelled = cameBackCancelled.current;
+    if (current) void check(current, cancelled ? CANCELLED_CHECK_DELAYS_MS : RETURN_CHECK_DELAYS_MS, cancelled);
+    // Leaving the screen stops the checking.
+    return () => { checkRun.current += 1; payAttempt.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Pressing Back on Flutterwave's page can bring this screen back exactly as it was left: still "Taking you to Flutterwave".
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted || !paying.current) return;
+      paying.current = false;
+      setBusy(false);
+      setAgreed(false);
+      setStep("left");
+      void loadStatus();
+    };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, [loadStatus]);
 
   const seatsLeft = status?.founding_seats_left ?? access?.foundingSeatsLeft ?? null;
   const foundingOpen = status?.quote?.core.founding ?? (access?.foundingPriceAvailable !== false);
@@ -210,13 +262,25 @@ export function UpgradeScreen() {
   const activePlan = status?.plan && status.period_end && new Date(status.period_end).getTime() > Date.now() ? status.plan : null;
   const currentPlan = activePlan ?? (access?.tier === "trial" ? "core" : access?.tier ?? null);
 
+  /** Gives up on a payment that is still opening, so nothing redirects after the student has moved on. */
+  const abandonPayAttempt = () => {
+    payAttempt.current += 1;
+    paying.current = false;
+    setBusy(false);
+  };
+
   const back = () => {
+    if (paying.current) abandonPayAttempt();
     if (step === "plans") setStep("offer");
     else if (step === "review") setStep("plans");
+    else if (step === "redirecting") setStep("review");
     else navigate("account");
   };
 
   const pay = async () => {
+    if (paying.current) return;
+    paying.current = true;
+    const attempt = ++payAttempt.current;
     setBusy(true);
     setError(null);
     try {
@@ -229,11 +293,17 @@ export function UpgradeScreen() {
         first_renewal_on: autoRenew ? (planQuote?.first_renewal_on ?? null) : null,
       };
       const out = await startCheckout(selectedPlan, autoRenew, consent);
-      if (new URL(out.checkout_url).protocol !== "https:") throw new Error("The payment page address looked wrong, so we stopped. Nothing was charged.");
+      if (payAttempt.current !== attempt) return;
+      if (!/^https:\/\//i.test(out.checkout_url)) throw new Error("The payment page address looked wrong, so we stopped. Nothing was charged.");
       rememberCheckout(out.ref);
+      setCurrent({ ref: out.ref, transactionId: null });
+      cameBackCancelled.current = false;
+      setCheckoutUrl(out.checkout_url);
       setStep("redirecting");
       window.location.assign(out.checkout_url);
     } catch (e) {
+      if (payAttempt.current !== attempt) return;
+      paying.current = false;
       if (e instanceof PriceChangedError) {
         // The server's amounts differ from the screen (a place was taken, or the screen was out of date). Nothing was charged:
         // show the true amounts and ask for agreement again.
@@ -246,6 +316,27 @@ export function UpgradeScreen() {
       setBusy(false);
     }
   };
+
+  const checkAgain = (ref: string) => {
+    cameBackCancelled.current = false;
+    void check({ ref, transactionId: current?.ref === ref ? current.transactionId : null }, MANUAL_CHECK_DELAYS_MS);
+  };
+
+  const toPlans = () => {
+    abandonPayAttempt();
+    setError(null);
+    setAgreed(false);
+    setStep("plans");
+  };
+
+  const waiting = status?.pending ?? null;
+  const waitingCard = waiting ? (
+    <section aria-label="Payment waiting for confirmation" className="mt-5 rounded-2xl border border-accent/60 bg-card p-4">
+      <p className="text-sm font-semibold text-foreground">A {planName(waiting.plan)} payment has no confirmation yet</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">You opened the payment page{formatDate(waiting.created_at) ? ` on ${formatDate(waiting.created_at)}` : ""}. If you paid, check it. If you didn’t, you can simply choose a plan again.</p>
+      <Button variant="outline" className="mt-3 min-h-11 w-full" onClick={() => checkAgain(waiting.ref)}>Check that payment</Button>
+    </section>
+  ) : null;
 
   const stopRenewal = async () => {
     setBusy(true);
@@ -297,7 +388,12 @@ export function UpgradeScreen() {
   const payments = (
     <section aria-labelledby="payment-history-heading" className="mt-4 rounded-2xl border border-border bg-card p-5">
       <h2 id="payment-history-heading" className="text-sm font-semibold">Payment history</h2>
-      {status?.receipts?.length && !activePlan ? (
+      {!status && termsState === "error" ? (
+        <div className="mt-1">
+          <p className="text-xs text-muted-foreground">We couldn’t load your payment history.</p>
+          <Button type="button" variant="outline" className="mt-2 min-h-11 w-full" onClick={() => void loadStatus()}>Try again</Button>
+        </div>
+      ) : status?.receipts?.length && !activePlan ? (
         <ul className="mt-2 divide-y divide-border">
           {status.receipts.map((r) => (
             <li key={r.ref}>
@@ -332,10 +428,11 @@ export function UpgradeScreen() {
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent-ink">A calmer way to prepare</p>
             <h1 className="mt-2 font-display text-3xl font-bold text-foreground">Full access to your next level.</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Step-by-step Tutor guidance, more practice room and calmer exam preparation.</p>
+            {waitingCard}
             {trialCard}
             <div className="relative mt-7 overflow-hidden rounded-3xl border-2 border-accent bg-card p-6 shadow-lg">
               <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-accent/15 blur-2xl" />
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-accent-foreground"><Sparkles className="h-3 w-3" /> {foundingOpen ? "Introductory price" : "Prep"}</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-accent-foreground"><Sparkles className="h-3 w-3" /> {foundingOpen ? "Introductory price" : "Core"}</span>
               <div className="mt-4 flex flex-wrap items-end gap-x-2"><span className="font-display text-5xl font-bold tabular-nums tracking-tight">{formatNaira(corePrice)}</span><span className="pb-2 text-sm text-muted-foreground">{foundingOpen ? "first 30 days" : "/ 30 days"}</span></div>
               {foundingOpen ? (
                 <>
@@ -372,7 +469,7 @@ export function UpgradeScreen() {
             <section aria-labelledby="current-plan-heading" className="mt-5 rounded-2xl border border-border bg-card p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-accent-ink">Your current plan</p>
               <h2 id="current-plan-heading" className="mt-1 font-display text-xl font-semibold">
-                {access?.tier === "trial" ? "Prep trial" : planName(currentPlan)}
+                {access?.tier === "trial" ? "Core trial" : planName(currentPlan)}
               </h2>
               {activePlan && status?.period_end ? (
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -392,7 +489,7 @@ export function UpgradeScreen() {
                   <li>{FREE_DAILY_LIMITS.mock_sets} mock sets per day</li>
                   <li>{FREE_MAX_QUESTIONS} questions per set</li>
                   <li>Balanced difficulty</li>
-                  <li>2 Tutor sessions per day (no limit on Prep or Mastery)</li>
+                  <li>2 Tutor sessions per day (no limit on Core or Exam)</li>
                   <li>No “why” explanations in the final review</li>
                   <li>No peer-save</li>
                   <li>{filesLine("free")}</li>
@@ -408,6 +505,7 @@ export function UpgradeScreen() {
                 <Button className="mt-4 w-full" onClick={() => { setPreviewPlan(activePlan); }}>Renew {planName(activePlan)}</Button>
               ) : null}
             </section>
+            {waitingCard}
             {trialCard}
             <h2 className="mt-6 text-sm font-semibold text-foreground">Available plans</h2>
             <Button variant="outline" className="mt-3 h-auto min-h-11 w-full justify-between p-4" onClick={() => setPreviewPlan("free")}>
@@ -470,7 +568,7 @@ export function UpgradeScreen() {
                 <dt className="text-muted-foreground">Next automatic charge</dt>
                 <dd className="text-right font-medium text-foreground">
                   {autoRenew
-                    ? (renewLabel ? `${formatNaira(thenPrice)} on ${renewLabel} (Lagos time), one day before your first 30 days end. After that, one day before each 30-day period ends.` : "Loading the exact date…")
+                    ? (renewLabel ? `${formatNaira(thenPrice)} on ${renewLabel} (Lagos time), one day before your first 30 days end. After that, one day before each 30-day period ends.` : termsState === "loading" ? "Loading the exact date…" : "Shown once the terms load")
                     : "None. This purchase does not renew."}
                 </dd>
               </div>
@@ -488,24 +586,44 @@ export function UpgradeScreen() {
               Secured by Flutterwave · {autoRenew ? "Card (so we can renew it for you)" : "Card · Bank Transfer · USSD"}. You pay on Flutterwave’s secure page; we never see your card number. Your plan starts only after Flutterwave confirms the payment.
               {autoRenew ? " If you delete your account, your plan is cancelled and your saved card is removed, so you are never charged again." : ""}
             </p>
-            <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border-2 border-accent/50 bg-background p-3 text-sm font-medium text-foreground">
-              <Checkbox checked={agreed} disabled={!consentLine} onCheckedChange={(v) => setAgreed(v === true)} aria-label="I agree to the amounts and schedule" className="mt-0.5" />
-              <span className="text-xs font-normal leading-relaxed">{consentLine ?? "Loading the exact terms…"}</span>
-            </label>
+            {consentLine ? (
+              <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border-2 border-accent/50 bg-background p-3 text-sm font-medium text-foreground">
+                <Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} aria-label="I agree to the amounts and schedule" className="mt-0.5" />
+                <span className="text-xs font-normal leading-relaxed">{consentLine}</span>
+              </label>
+            ) : termsState === "loading" ? (
+              <p role="status" className="mt-4 flex min-h-11 items-start gap-3 rounded-xl border-2 border-accent/50 bg-background p-3 text-xs leading-relaxed text-foreground">
+                <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                <span>Loading the exact terms… The payment service can take up to a minute to wake up.</span>
+              </p>
+            ) : (
+              <div role="alert" className="mt-4 rounded-xl border-2 border-accent/50 bg-background p-3">
+                <p className="text-xs leading-relaxed text-foreground">We couldn’t load the current terms, so there is nothing to agree to yet. Nothing has been charged.</p>
+                <Button type="button" variant="outline" className="mt-2 min-h-11 w-full" onClick={() => void loadStatus()}>Try again</Button>
+              </div>
+            )}
             <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
               Billed securely via Flutterwave. Read our <PolicyLinks tabs={["refund", "privacy"]} />.
             </p>
             {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
             <Button disabled={busy || !agreed || !consentLine || (status !== null && !live)} className="mt-4 w-full bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => void pay()}>
-              {busy ? "Opening Flutterwave…" : status !== null && !live ? "Payments aren’t live yet" : !agreed ? "Tick the box above to continue" : `Pay ${formatNaira(price)} with Flutterwave`}
+              {busy ? "Opening Flutterwave…" : status !== null && !live ? "Payments aren’t live yet" : !consentLine ? "Waiting for the terms" : !agreed ? "Tick the box above to continue" : `Pay ${formatNaira(price)} with Flutterwave`}
             </Button>
-            <Button variant="outline" className="mt-2 w-full" disabled={busy} onClick={() => setStep("plans")}>Back to plans</Button>
+            <Button variant="outline" className="mt-2 w-full" onClick={toPlans}>Back to plans</Button>
           </section>
         ) : null}
 
-        {step === "redirecting" ? <div className="py-16 text-center"><PaymentVerifyingLoader /><h1 className="mt-5 font-display text-2xl font-semibold">Taking you to Flutterwave.</h1><p className="mt-2 text-sm text-muted-foreground">Complete the payment there. You’ll come straight back here.</p></div> : null}
+        {step === "redirecting" ? (
+          <div className="py-16 text-center">
+            <PaymentVerifyingLoader />
+            <h1 className="mt-5 font-display text-2xl font-semibold">Taking you to Flutterwave.</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Complete the payment there. You’ll come straight back here.</p>
+            {checkoutUrl ? <Button asChild variant="outline" className="mt-6 min-h-11 w-full"><a href={checkoutUrl}>Nothing happening? Open the payment page</a></Button> : null}
+            <Button variant="ghost" className="mt-1 min-h-11 w-full" onClick={toPlans}>Cancel and go back</Button>
+          </div>
+        ) : null}
 
-        {step === "verifying" ? <div className="py-16 text-center"><PaymentVerifyingLoader /><h1 className="mt-5 font-display text-2xl font-semibold">Confirming your payment.</h1><p className="mt-2 text-sm text-muted-foreground">We’re asking the bank. This usually takes a few seconds. Please don’t pay again.</p></div> : null}
+        {step === "verifying" ? <div className="py-16 text-center"><PaymentVerifyingLoader /><h1 className="mt-5 font-display text-2xl font-semibold">Confirming your payment.</h1><p className="mt-2 text-sm text-muted-foreground">We’re asking Flutterwave. This usually takes a few seconds. Please don’t pay again.</p></div> : null}
 
         {step === "success" ? (
           <section className="py-10 text-center">
@@ -515,9 +633,9 @@ export function UpgradeScreen() {
               {done?.periodEnd ? `Valid until ${formatDate(done.periodEnd)}. ` : ""}
               {done?.autoRenew ? `The next automatic charge is ${formatNaira(done.nextAmount ?? coreThen)}${done.nextRenewalLabel ? ` on ${done.nextRenewalLabel}` : ""}, ${chargeTiming(done.renewalLeadDays)}, and you can stop it here whenever you like.` : "It won’t renew by itself."}
             </p>
-            {status?.receipts?.[0] ? (
-              <Button variant="outline" className="mt-4 w-full" onClick={() => setReceiptRef(status?.receipts?.[0]?.ref ?? null)}>
-                View receipt{done?.receiptNo ? ` · ${done.receiptNo}` : ""}
+            {done?.ref ? (
+              <Button variant="outline" className="mt-4 w-full" onClick={() => setReceiptRef(done.ref ?? null)}>
+                View receipt{done.receiptNo ? ` · ${done.receiptNo}` : ""}
               </Button>
             ) : null}
             <Button className="mt-6 w-full" onClick={() => navigate("home")}>Back to Home</Button>
@@ -526,16 +644,47 @@ export function UpgradeScreen() {
 
         {step === "pending" ? (
           <section className="py-10 text-center">
-            <h1 className="font-display text-3xl font-bold">Payment pending bank confirmation.</h1>
-            <p className="mt-2 text-sm text-muted-foreground">Some banks take a few minutes. Please don’t pay again: your plan starts as soon as the payment is confirmed, and we keep checking.</p>
-            {error ? <p className="mt-2 text-xs text-muted-foreground">{error}</p> : null}
-            <Button className="mt-6 w-full" onClick={() => { const ref = returned.current; if (ref) { setStep("verifying"); void check(ref, 10); } else { void loadStatus(); setStep("offer"); } }}>Check again</Button>
-            {status?.sandbox ? null : <Button variant="outline" className="mt-2 w-full" onClick={() => setProblem({ open: true, ref: returned.current })}>Report a payment problem</Button>}
+            <h1 className="font-display text-3xl font-bold">Payment not confirmed yet.</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Some banks take a few minutes. Please don’t pay again yet: your plan starts as soon as Flutterwave confirms the payment.</p>
+            {current ? <p className="mt-2 break-all text-xs text-muted-foreground">Reference: <span className="font-mono">{current.ref}</span></p> : null}
+            {checkNote ? <p role="status" className="mt-2 text-xs text-foreground">{checkNote}</p> : null}
+            {current ? <Button className="mt-6 min-h-11 w-full" onClick={() => checkAgain(current.ref)}>Check again</Button> : null}
+            {status?.sandbox ? null : <Button variant="outline" className="mt-2 w-full" onClick={() => setProblem({ open: true, ref: current?.ref ?? null })}>Report a payment problem</Button>}
+            <Button variant="ghost" className="mt-1 w-full" onClick={toPlans}>Back to plans</Button>
             <Button variant="ghost" className="mt-1 w-full" onClick={() => navigate("support")}>Ask us about this payment</Button>
           </section>
         ) : null}
 
-        {step === "failed" ? <section className="py-10 text-center"><h1 className="font-display text-3xl font-bold">Payment not completed</h1><p className="mt-2 text-sm text-muted-foreground">No charge was made, or it was reversed by your bank. You can try again.</p><Button className="mt-6 w-full" onClick={() => setStep("review")}>Try again</Button><Button variant="outline" className="mt-2 w-full" onClick={() => setProblem({ open: true, ref: null })}>Report a payment problem</Button><Button variant="ghost" className="mt-1 w-full" onClick={() => navigate("support")}>Ask us about payment</Button></section> : null}
+        {step === "left" ? (
+          <section className="py-10 text-center">
+            <h1 className="font-display text-3xl font-bold">You came back before paying finished.</h1>
+            <p className="mt-2 text-sm text-muted-foreground">If you didn’t pay, there’s nothing else to do. If you did pay, check it before paying again.</p>
+            <Button className="mt-6 min-h-11 w-full" onClick={toPlans}>Back to plans</Button>
+            {current ? <Button variant="outline" className="mt-2 min-h-11 w-full" onClick={() => checkAgain(current.ref)}>I paid: check my payment</Button> : null}
+            {status?.sandbox ? null : <Button variant="ghost" className="mt-1 w-full" onClick={() => setProblem({ open: true, ref: current?.ref ?? null })}>Report a payment problem</Button>}
+          </section>
+        ) : null}
+
+        {step === "attention" ? (
+          <section className="py-10 text-center">
+            <h1 className="font-display text-3xl font-bold">{ATTENTION_TEXT[attention].title}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">{ATTENTION_TEXT[attention].body}</p>
+            {current ? <p className="mt-2 break-all text-xs text-muted-foreground">Reference: <span className="font-mono">{current.ref}</span></p> : null}
+            {status?.sandbox ? null : <Button className="mt-6 min-h-11 w-full" onClick={() => setProblem({ open: true, ref: current?.ref ?? null })}>Report a payment problem</Button>}
+            <Button variant="outline" className="mt-2 w-full" onClick={() => navigate("support")}>Ask us about this payment</Button>
+            <Button variant="ghost" className="mt-1 w-full" onClick={() => navigate("home")}>Back to Home</Button>
+          </section>
+        ) : null}
+
+        {step === "failed" ? (
+          <section className="py-10 text-center">
+            <h1 className="font-display text-3xl font-bold">Payment not completed</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Flutterwave reports that this payment did not go through. If money left your account, report it before paying again.</p>
+            <Button className="mt-6 min-h-11 w-full" onClick={toPlans}>Try again</Button>
+            {status?.sandbox ? null : <Button variant="outline" className="mt-2 w-full" onClick={() => setProblem({ open: true, ref: current?.ref ?? null })}>Report a payment problem</Button>}
+            <Button variant="ghost" className="mt-1 w-full" onClick={() => navigate("support")}>Ask us about payment</Button>
+          </section>
+        ) : null}
       </div>
 
       <PlanSheet
@@ -551,7 +700,9 @@ export function UpgradeScreen() {
           if (plan === "free") { navigate("home"); return; }
           setSelectedPlan(plan);
           setAgreed(false);
+          setError(null);
           setStep("review");
+          if (!status?.quote && termsState !== "loading") void loadStatus();
         }}
       />
       <ReceiptSheet refCode={receiptRef} onOpenChange={(o) => { if (!o) setReceiptRef(null); }} onReport={(r) => { setReceiptRef(null); setProblem({ open: true, ref: r }); }} />
@@ -578,7 +729,7 @@ export function UpgradeReminderSheet({ open, onOpenChange }: { open: boolean; on
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom">
-        <SheetHeader className="pr-6 text-left"><p className="text-xs font-semibold uppercase tracking-wider text-accent-ink">A gentle reminder</p><SheetTitle>A little more room to practise?</SheetTitle><SheetDescription>Prep gives you more daily mock sets and clearer answer explanations, whenever you’re ready.</SheetDescription></SheetHeader>
+        <SheetHeader className="pr-6 text-left"><p className="text-xs font-semibold uppercase tracking-wider text-accent-ink">A gentle reminder</p><SheetTitle>A little more room to practise?</SheetTitle><SheetDescription>Core gives you more daily mock sets and clearer answer explanations, whenever you’re ready.</SheetDescription></SheetHeader>
         <SheetFooter className="mt-5 flex-col gap-2 sm:flex-col sm:space-x-0"><Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90" onClick={() => { onOpenChange(false); navigate("upgrade"); }}>See plans</Button><Button variant="outline" className="w-full" onClick={() => onOpenChange(false)}>Not now</Button></SheetFooter>
       </SheetContent>
     </Sheet>

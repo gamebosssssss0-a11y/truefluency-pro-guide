@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,16 @@ import {
   BookOpen, Check, ChevronRight, Info, Lock, Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+/**
+ * Sign-up can resume on a step whose earlier answers are gone (interrupted setup, a signed-out refresh).
+ * These steps cannot be drawn without them, so the student is taken to the first missing one.
+ */
+function useResumeAt(missing: "faculty" | "department" | "level" | null): boolean {
+  const { go } = useProfile();
+  useEffect(() => { if (missing) go(missing); }, [missing, go]);
+  return missing !== null;
+}
 
 /* -------- Faculty -------- */
 export function FacultyScreen() {
@@ -81,6 +91,11 @@ export function FacultyScreen() {
 }
 /* -------- Department -------- */
 export function DepartmentScreen() {
+  const { profile } = useProfile();
+  return useResumeAt(profile.faculty ? null : "faculty") ? null : <DepartmentForm />;
+}
+
+function DepartmentForm() {
   const { profile, update, go } = useProfile();
   const [q, setQ] = useState("");
   const [customDept, setCustomDept] = useState("");
@@ -148,6 +163,11 @@ export function DepartmentScreen() {
 
 /* -------- Level -------- */
 export function LevelScreen() {
+  const { profile } = useProfile();
+  return useResumeAt(!profile.faculty ? "faculty" : !profile.department ? "department" : null) ? null : <LevelForm />;
+}
+
+function LevelForm() {
   const { update, go } = useProfile();
   const levels: Level[] = ["100", "200", "300", "400", "500"];
   return (
@@ -175,6 +195,12 @@ export function LevelScreen() {
 
 /* -------- Course confirmation (Screen 4) -------- */
 export function CoursesScreen() {
+  const { profile } = useProfile();
+  const missing = !profile.faculty ? "faculty" : !profile.department ? "department" : !profile.level ? "level" : null;
+  return useResumeAt(missing) ? null : <CourseConfirmation />;
+}
+
+function CourseConfirmation() {
   const { profile, update, go, navigate } = useProfile();
   const level = profile.level!;
   const dept = profile.department!;

@@ -49,7 +49,7 @@ export function TrialPrompt() {
     setBusy(true);
     try {
       await startFreeTrialFn();
-      toast.success("Your 7-day Prep trial is active!");
+      toast.success("Your 7-day Core trial is active!");
       setOpen(false);
       await refresh().catch(() => undefined);
     } catch (e) {
@@ -68,7 +68,7 @@ export function TrialPrompt() {
       <AlertDialogContent className="max-w-md border-border bg-card">
         <AlertDialogHeader>
           <DialogPod icon={Sparkles} eyebrow="Limited Opportunity" />
-          <AlertDialogTitle className="text-xl font-bold text-foreground">Activate Your 7-Day Free Prep Trial</AlertDialogTitle>
+          <AlertDialogTitle className="text-xl font-bold text-foreground">Activate Your 7-Day Free Core Trial</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-3 pt-2 text-sm text-muted-foreground">
               <p>Supercharge your exam preparation with complete, unconstrained study features:</p>

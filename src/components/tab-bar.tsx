@@ -151,9 +151,11 @@ export function BottomTabBar() {
           aria-hidden="true"
           data-tab-indicator
           data-tab-indicator-track=""
-          className="pointer-events-none absolute bottom-[6px] left-[12.5%] z-10 h-1 w-5 -translate-x-1/2 rounded-full transition-[translate,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute bottom-[6px] left-[calc(12.5%+3px)] z-10 h-1 w-5 rounded-full transition-[translate,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             translate: "calc(var(--tab-progress, 0) * 25cqi) 0",
+            // Centres the dot on its tab. In `transform` because swiping rewrites it there.
+            transform: "translateX(-50%)",
             opacity: 1,
             backgroundColor: "var(--tab-light-color)",
             boxShadow: "0 0 10px color-mix(in srgb, var(--tab-light-color) 45%, transparent)",

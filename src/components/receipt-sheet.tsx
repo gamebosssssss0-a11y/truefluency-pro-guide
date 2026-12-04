@@ -19,6 +19,7 @@ function dt(iso?: string | null, withTime = false): string {
 export function ReceiptSheet({ refCode, onOpenChange, onReport }: { refCode: string | null; onOpenChange: (open: boolean) => void; onReport?: (ref: string) => void }) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setReceipt(null);
@@ -27,7 +28,7 @@ export function ReceiptSheet({ refCode, onOpenChange, onReport }: { refCode: str
     let alive = true;
     getReceipt(refCode).then((r) => { if (alive) setReceipt(r); }).catch((e: Error) => { if (alive) setError(e.message); });
     return () => { alive = false; };
-  }, [refCode]);
+  }, [refCode, attempt]);
 
   const wa = whatsappLink(receipt ? `TrueFluency receipt ${receipt.receipt_no ?? receipt.reference}` : "TrueFluency receipt question");
 
@@ -39,7 +40,12 @@ export function ReceiptSheet({ refCode, onOpenChange, onReport }: { refCode: str
           <SheetTitle>{receipt?.receipt_no ?? "Your receipt"}</SheetTitle>
           <SheetDescription>{receipt?.sandbox ? "TEST RECEIPT: Flutterwave test mode, fake money. This is not a real payment." : "Keep this for your records."}</SheetDescription>
         </SheetHeader>
-        {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
+        {error ? (
+          <div role="alert" className="mt-4">
+            <p className="text-sm text-destructive">{error}</p>
+            <Button type="button" variant="outline" className="mt-3 min-h-11 w-full" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+          </div>
+        ) : null}
         {!receipt && !error ? <p className="mt-4 text-sm text-muted-foreground">Loading…</p> : null}
         {receipt ? (
           <>
@@ -51,7 +57,7 @@ export function ReceiptSheet({ refCode, onOpenChange, onReport }: { refCode: str
               <p className="mt-0.5 text-xs text-muted-foreground">{receipt.business.status_note || BUSINESS_STATUS_NOTE}</p>
               <dl className="mt-3 divide-y divide-border">
                 <Row k="Paid on" v={dt(receipt.paid_at, true)} />
-                <Row k="Plan" v={`${receipt.plan === "exam" ? "Mastery" : "Prep"} · 30 days`} />
+                <Row k="Plan" v={`${receipt.plan === "exam" ? "Exam" : "Core"} · 30 days`} />
                 <Row k="Access from" v={dt(receipt.period_start)} />
                 <Row k="Access until" v={dt(receipt.period_end)} />
                 <Row k="Amount paid" v={formatNaira(receipt.amount_naira)} strong />

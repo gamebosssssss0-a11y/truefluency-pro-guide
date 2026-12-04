@@ -234,6 +234,8 @@ export function ChatbotScreen({ embedded = false, pageAttachment: suppliedPageAt
       if (isNearBottomRef.current) thread.scrollTop = thread.scrollHeight;
       setIsAtBottom(isChatAtBottom(thread.scrollHeight, thread.scrollTop, thread.clientHeight));
     });
+    // The thread itself too: it gets shorter when the phone keyboard opens or the message box grows.
+    observer.observe(thread);
     for (const child of Array.from(thread.children)) observer.observe(child);
     return () => observer.disconnect();
   }, [active, messages]);

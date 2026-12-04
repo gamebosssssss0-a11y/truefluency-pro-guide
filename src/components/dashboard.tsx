@@ -23,6 +23,7 @@ import { getStreakState, type StreakState } from "@/lib/streak-state";
 import { DocumentThumbnail } from "@/components/ui/document-thumbnail";
 import { presignMaterialDownload } from "@/lib/storage.functions";
 import { UpgradeReminderSheet } from "@/components/upgrade";
+import { GuestMergeCard } from "@/components/guest-merge-card";
 
 /* ================= Tab 1: Home ================= */
 
@@ -377,6 +378,8 @@ export function HomeScreen({ active = true }: { active?: boolean } = {}) {
           </div>
         </div>
 
+        <GuestMergeCard />
+
         {showFirstUseLayout ? (
           <section aria-label="Your first study step">
             <NextStepCard ownMaterials={ownMaterials} />
@@ -393,7 +396,7 @@ export function HomeScreen({ active = true }: { active?: boolean } = {}) {
         {!showFirstUseLayout ? (
           <>
             <PlanBanner />
-            <button type="button" onClick={() => setReminderOpen(true)} className="mb-6 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            <button type="button" onClick={() => setReminderOpen(true)} className="mb-3 inline-flex min-h-11 items-center gap-1 text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground">
               See plan options
             </button>
           </>

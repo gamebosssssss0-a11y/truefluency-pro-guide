@@ -47,6 +47,7 @@ import {
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { boostedTarget, cleanDecimal, cleanWhole } from "@/lib/number-input";
 
 const MAX_CGPA = 5;
 
@@ -416,7 +417,7 @@ export function CgpaGoalSetterScreen() {
           <button
             type="button"
             onClick={() => navigate("cgpa")}
-            className="mt-3 text-left text-xs font-medium text-accent-ink underline-offset-4 hover:underline"
+            className="mt-1 min-h-11 py-2 text-left text-xs font-medium text-accent-ink underline-offset-4 hover:underline"
           >
             Not sure of your current CGPA? Work it out in the CGPA calculator first.
           </button>
@@ -434,8 +435,10 @@ export function CgpaGoalSetterScreen() {
               onKeyDown={moveToNextNumericField}
               placeholder="e.g. 3.42"
               value={currentCgpa}
-              onChange={(event) => setCurrentCgpa(event.target.value)}
+              onChange={(event) => setCurrentCgpa(cleanDecimal(event.target.value))}
+              aria-invalid={Number(currentCgpa) > MAX_CGPA}
             />
+            {Number(currentCgpa) > MAX_CGPA ? <p role="alert" className="mt-1 text-xs text-destructive">Enter a value from 0.00 to 5.00.</p> : null}
           </Field>
           <Field label="Completed credit units">
             <Input
@@ -445,7 +448,7 @@ export function CgpaGoalSetterScreen() {
               onKeyDown={moveToNextNumericField}
               placeholder="e.g. 48"
               value={currentUnits}
-              onChange={(event) => setCurrentUnits(event.target.value)}
+              onChange={(event) => setCurrentUnits(cleanWhole(event.target.value))}
             />
           </Field>
           <Field label="Expected remaining credit units">
@@ -456,9 +459,22 @@ export function CgpaGoalSetterScreen() {
               onKeyDown={moveToNextNumericField}
               placeholder="e.g. 72"
               value={remainingCredits}
-              onChange={(event) => setRemainingCredits(event.target.value)}
+              onChange={(event) => setRemainingCredits(cleanWhole(event.target.value))}
             />
           </Field>
+          <div role="group" aria-label="Quick targets" className="flex flex-wrap gap-2">
+            {([
+              ["First Class (4.50)", "4.50"],
+              ["2:1 (3.50)", "3.50"],
+              ["+0.50 on today", boostedTarget(currentCgpa, 0.5, MAX_CGPA)],
+            ] as const).map(([label, value]) => (
+              <button key={label} type="button" disabled={value === null} aria-pressed={value !== null && targetCgpa === value}
+                onClick={() => { if (value !== null) setTargetCgpa(value); }}
+                className="min-h-11 rounded-full border border-accent/50 bg-card px-3 text-xs font-semibold text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {label}
+              </button>
+            ))}
+          </div>
           <Field label="Target CGPA">
             <Input
               inputMode="decimal"
@@ -467,8 +483,10 @@ export function CgpaGoalSetterScreen() {
               onKeyDown={moveToNextNumericField}
               placeholder="e.g. 4.50"
               value={targetCgpa}
-              onChange={(event) => setTargetCgpa(event.target.value)}
+              onChange={(event) => setTargetCgpa(cleanDecimal(event.target.value))}
+              aria-invalid={Number(targetCgpa) > MAX_CGPA}
             />
+            {Number(targetCgpa) > MAX_CGPA ? <p role="alert" className="mt-1 text-xs text-destructive">Enter a value from 0.01 to 5.00.</p> : null}
           </Field>
           <Field label="Exam date">
             <Input
@@ -599,7 +617,7 @@ export function CgpaGoalSetterScreen() {
         ) : null}
       </div>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 shadow-lg backdrop-blur md:bottom-0">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 shadow-lg backdrop-blur">
         <div className="mx-auto w-full max-w-xl pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Button
             size="lg"

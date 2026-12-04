@@ -2,6 +2,7 @@ import { PolicyLinks } from "@/components/legal-policies-dialog";
 import { BackButton } from "@/components/ui/back-button";
 import { useMemo, useState } from "react";
 import { useProfile } from "@/lib/profile-store";
+import { askForPaymentReport } from "@/lib/payment-report-ask";
 import { HeaderLogo } from "@/components/brand";
 import {
   Accordion,
@@ -45,7 +46,7 @@ const FAQS = [
   {
     q: "What does it cost?",
     // Price and trial wording come from pricing-copy.ts so they can never drift.
-    a: `Every account starts with a ${TRIAL_LINE}. After that: ${PRICE_LINE} Paid plans add longer mock sets, more files used together (3 on Prep, 6 on Mastery), more chat usage and the WHY behind every answer.`,
+    a: `Every account starts with a ${TRIAL_LINE}. After that: ${PRICE_LINE} Paid plans add longer mock sets, more files used together (3 on Core, 6 on Exam), more chat usage and the WHY behind every answer.`,
   },
 ];
 
@@ -188,7 +189,7 @@ export function SupportScreen() {
                 <Button
                   variant="outline"
                   className="mt-2 h-auto min-h-11 w-full whitespace-normal"
-                  onClick={() => navigate("upgrade")}
+                  onClick={() => { askForPaymentReport(); navigate("upgrade"); }}
                 >
                   Report a payment problem
                 </Button>

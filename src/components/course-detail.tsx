@@ -264,6 +264,7 @@ function CoursePrimaryActions({
        * it predicts likely exam topics (and lets you leave topics out). */}
       <Button
         size="lg"
+        className="h-auto min-h-11 whitespace-normal px-3 text-center leading-tight"
         onClick={() => navigate("mock-config", { courseCode })}
       >
         <Zap className="mr-1.5 h-4 w-4" />
@@ -1003,7 +1004,7 @@ function MaterialsList({ courseCode, items, loading }: {
   return (
     <div className="mt-6">
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Uploaded materials · {courseCode}
+        Uploaded materials · <span className="whitespace-nowrap">{courseCode}</span>
       </h2>
 
       {loading && items === null ? (

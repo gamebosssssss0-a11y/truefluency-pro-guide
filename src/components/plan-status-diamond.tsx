@@ -7,7 +7,7 @@ export function PlanStatusDiamond({ tier, className }: { tier?: string; classNam
   return (
     <svg
       width="28" height="28" viewBox="0 0 28 28"
-      role="img" aria-label={tier === "trial" ? "Prep trial" : plan === "free" ? "Free plan" : plan === "core" ? "Prep plan" : "Mastery plan"}
+      role="img" aria-label={tier === "trial" ? "Core trial" : plan === "free" ? "Free plan" : plan === "core" ? "Core plan" : "Exam plan"}
       className={cn("tf-plan-diamond shrink-0", `tf-plan-diamond--${plan}`, className)}
       fill="none" strokeLinecap="round" strokeLinejoin="round"
     >
