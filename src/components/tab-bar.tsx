@@ -151,7 +151,7 @@ export function BottomTabBar() {
           aria-hidden="true"
           data-tab-indicator
           data-tab-indicator-track=""
-          className="pointer-events-none absolute bottom-[6px] left-[12.5%] z-10 h-[3px] w-7 -translate-x-1/2 rounded-full transition-[translate,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute bottom-[6px] left-[12.5%] z-10 h-1 w-5 -translate-x-1/2 rounded-full transition-[translate,transform] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             translate: "calc(var(--tab-progress, 0) * 25cqi) 0",
             opacity: 1,

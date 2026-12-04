@@ -1,4 +1,5 @@
 import { BackButton } from "@/components/ui/back-button";
+import { AppSelect } from "@/components/ui/app-select";
 import { Button } from "@/components/ui/button";
 import { CardFan } from "@/components/loading-state";
 /**
@@ -250,18 +251,8 @@ export function FlashcardsScreen() {
           <label htmlFor="flashcards-course-filter" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Course
           </label>
-          <select
-            id="flashcards-course-filter"
-            value={selected}
-            onChange={(event) => setSelected(event.target.value)}
-            className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm font-medium text-foreground outline-none focus:border-accent focus:ring-1 focus:ring-accent"
-          >
-            {courseOptions.map((code) => (
-              <option key={code} value={code}>
-                {code === ALL_SCOPE ? "All my notes" : displayCode(code)}
-              </option>
-            ))}
-          </select>
+          <AppSelect id="flashcards-course-filter" value={selected} onValueChange={setSelected}
+            options={courseOptions.map((code) => ({ value: code, label: code === ALL_SCOPE ? "All my notes" : displayCode(code) }))} />
           {selected !== ALL_SCOPE ? <SourcePicker courseCode={selected} files={courseFiles} showSingle tone="dark" className="mt-3" /> : null}
         </div>
 

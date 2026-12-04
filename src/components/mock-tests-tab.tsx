@@ -1,4 +1,5 @@
 import { BackButton } from "@/components/ui/back-button";
+import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canonicalCourseCode } from "@/lib/course-code";
 import { useProfile, useProfileData, averageForCourse, type MockAttempt } from "@/lib/profile-store";
@@ -840,37 +841,18 @@ export function ProgressPanel({
         <div className="mb-2">
           <h2 id="course-standing" className="font-display text-lg font-semibold text-foreground">Course standing</h2>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
-            <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="flex min-w-0 flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Progress course
-              <select
-                aria-label="Choose a course for your progress"
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium normal-case tracking-normal text-foreground"
-                value={selectedCourseCode}
-                onChange={(event) => setSelectedCourseCode(event.target.value)}
+              <AppSelect ariaLabel="Choose a course for your progress" value={selectedCourseCode} onValueChange={setSelectedCourseCode}
                 disabled={profile.courses.length === 0}
-              >
-                {profile.courses.length === 0 ? (
-                  <option value="">No courses</option>
-                ) : profile.courses.map((entry) => (
-                  <option key={entry.code} value={entry.code}>
-                    {canonicalCourseCode(entry.code)} · {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                options={profile.courses.length === 0 ? [{ value: "", label: "No courses" }] : profile.courses.map((entry) => ({ value: entry.code, label: `${canonicalCourseCode(entry.code)} · ${entry.name}` }))} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Progress topic
-              <select
-                aria-label="Choose a topic for your progress"
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium normal-case tracking-normal text-foreground"
-                value={selectedTopic}
-                onChange={(event) => setSelectedTopic(event.target.value)}
+              <AppSelect ariaLabel="Choose a topic for your progress" value={selectedTopic} onValueChange={setSelectedTopic}
                 disabled={courseTopics.length === 0}
-              >
-                <option value="all">All topics</option>
-                {courseTopics.map((entry) => <option key={entry.topic} value={entry.topic}>{entry.topic}</option>)}
-              </select>
-            </label>
+                options={[{ value: "all", label: "All topics" }, ...courseTopics.map((entry) => ({ value: entry.topic, label: entry.topic }))]} />
+            </div>
           </div>
         </div>
         {courseTopics.length > 0 ? (

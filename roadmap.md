@@ -53,3 +53,10 @@
 - [x] Verify 360/390/430px layouts in both themes and motion preferences, desktop sheets, 44px controls, contrast, grayscale/deuteranopia separation, public Continue, and 61 existing regression tests.
 - [ ] Authenticated Home/Account and paid-review verification: user-managed Supabase cannot supply an authorized test session.
 - [ ] Real physical-phone verification: unavailable in this environment; owner must check on a device.
+
+# 47-bug / 10-improvement document (Dec 2026)
+
+- [x] Phase 1: onboarding no longer says the trial has started; trial notice copy made truthful.
+- [x] Phase 2: all nine plain dropdowns replaced with the themed dropdown.
+- [x] Phase 3: tab indicator softened into a centred glowing pip.
+- [ ] Remaining document items: many are already shipped (theme reveal, submit-unanswered sheet, mock dock) or rely on unverified claims; each needs a code check before change.

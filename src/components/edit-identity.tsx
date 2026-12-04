@@ -1,4 +1,5 @@
 import { BackButton } from "@/components/ui/back-button";
+import { AppSelect } from "@/components/ui/app-select";
 import { useState } from "react";
 import { useProfile } from "@/lib/profile-store";
 import { HeaderLogo } from "@/components/brand";
@@ -123,51 +124,23 @@ export function EditIdentityScreen() {
 
           <div>
             <Label htmlFor="edit-faculty">Faculty</Label>
-            <select
-              id="edit-faculty"
-              className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-              value={faculty}
-              onChange={(e) => {
-                setFaculty(e.target.value);
-                setDepartment("");
-              }}
-            >
-              <option value="">Select your faculty</option>
-              {faculties.map((f) => (
-                <option key={f} value={f}>{f}</option>
-              ))}
-            </select>
+            <AppSelect id="edit-faculty" className="mt-1.5" value={faculty} placeholder="Select your faculty"
+              options={[{ value: "", label: "Select your faculty" }, ...faculties.map((f) => ({ value: f, label: f }))]}
+              onValueChange={(v) => { setFaculty(v); setDepartment(""); }} />
           </div>
 
           <div>
             <Label htmlFor="edit-department">Department</Label>
-            <select
-              id="edit-department"
-              disabled={!faculty && !department}
-              className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground disabled:opacity-50"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-            >
-              <option value="">{faculty ? "Select your department" : "Pick a faculty first"}</option>
-              {departments.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
+            <AppSelect id="edit-department" className="mt-1.5" disabled={!faculty && !department} value={department}
+              options={[{ value: "", label: faculty ? "Select your department" : "Pick a faculty first" }, ...departments.map((d) => ({ value: d, label: d }))]}
+              onValueChange={setDepartment} />
           </div>
 
           <div>
             <Label htmlFor="edit-level">Level</Label>
-            <select
-              id="edit-level"
-              className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground"
-              value={level}
-              onChange={(e) => setLevel(e.target.value as Level)}
-            >
-              <option value="">Select your level</option>
-              {LEVELS.map((l) => (
-                <option key={l} value={l}>{l} level</option>
-              ))}
-            </select>
+            <AppSelect id="edit-level" className="mt-1.5" value={level}
+              options={[{ value: "", label: "Select your level" }, ...LEVELS.map((l) => ({ value: l, label: `${l} level` }))]}
+              onValueChange={(v) => setLevel(v as Level)} />
           </div>
         </div>
 

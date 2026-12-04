@@ -2,6 +2,7 @@
  * Admin: payment problems students have reported. Reviewing or closing a report only changes the report (and writes an audit row).
  * It never cancels access, refunds or charges: refunds are done by a person (the owner), in the Flutterwave dashboard, after review.
  */
+import { AppSelect } from "@/components/ui/app-select";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -85,9 +86,8 @@ export function AdminPaymentProblems() {
             <ul className="mt-1 space-y-1 text-xs">{detail.events.map((e, i) => <li key={i}><span className="text-muted-foreground">{new Date(e.at).toLocaleString("en-NG")} · {e.actor} · {e.action}</span>{e.detail ? ` · ${e.detail}` : ""}</li>)}</ul>
           </div>
           <label className="block text-xs font-medium" htmlFor="pp-status">Status</label>
-          <select id="pp-status" value={status} onChange={(e) => setStatus(e.target.value as PaymentProblem["status"])} className="min-h-11 w-full rounded-lg border border-border bg-card px-2">
-            {STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_PROBLEM_STATUS_LABELS[s]}</option>)}
-          </select>
+          <AppSelect id="pp-status" value={status} onValueChange={(v) => setStatus(v as PaymentProblem["status"])}
+            options={STATUSES.map((s) => ({ value: s, label: PAYMENT_PROBLEM_STATUS_LABELS[s] }))} />
           <label className="block text-xs font-medium" htmlFor="pp-public">Note the student will see (required to resolve or close)</label>
           <textarea id="pp-public" value={publicNote} onChange={(e) => setPublicNote(e.target.value)} rows={3} maxLength={1000} className="w-full rounded-lg border border-border bg-card p-2" />
           <label className="block text-xs font-medium" htmlFor="pp-internal">Internal note (audit trail only)</label>

@@ -1,4 +1,5 @@
 import { BackButton } from "@/components/ui/back-button";
+import { AppSelect } from "@/components/ui/app-select";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { useProfile, type CgpaActual, type CgpaSemester, type CgpaCalculation } from "@/lib/profile-store";
 import { CLASSIFICATION_BANDS, GRADE_SCALE, classify, PROBATION_THRESHOLD } from "@/lib/cgpa";
@@ -447,24 +448,17 @@ export function CgpaCalculatorScreen({ onBack, backLabel = "Account" }: { onBack
           cumulative CGPA on the selected scale.
         </p>
 
-        <label className="mt-4 block rounded-2xl border border-border bg-card p-3.5">
+        <div className="mt-4 block rounded-2xl border border-border bg-card p-3.5">
           <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Grading scale</span>
-          <select
-            className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            value={scale}
-            onChange={(event) => {
-              const nextScale = event.target.value as Scale;
+          <AppSelect ariaLabel="Grading scale" value={scale} options={[{ value: "ui-5", label: "University of Ibadan · 5.0" }, { value: "four-point", label: "Generic 4.0 · confirm with your institution" }]} onValueChange={(v) => {
+              const nextScale = v as Scale;
               setScale(nextScale);
               setResult(null);
               setCalculatedKey(null);
               setEditingId(null);
-            }}
-          >
-            <option value="ui-5">University of Ibadan · 5.0</option>
-            <option value="four-point">Generic 4.0 · confirm with your institution</option>
-          </select>
+            }} />
           {scale === "four-point" ? <span className="mt-1 block text-xs text-muted-foreground">Generic 4.0 bands are estimates. Confirm your institution’s grade boundaries before relying on this result.</span> : null}
-        </label>
+        </div>
 
         {/* Mode switch */}
         <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1">

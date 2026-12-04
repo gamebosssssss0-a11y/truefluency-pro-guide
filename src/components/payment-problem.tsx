@@ -2,6 +2,7 @@
  * "Report a payment problem". A student describes what went wrong with a payment; the server ties the report to THEIR own payment
  * reference, gives it a tracking number, and a person reviews it. Opening a report never cancels a plan, refunds, or charges again.
  */
+import { AppSelect } from "@/components/ui/app-select";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -110,13 +111,8 @@ export function PaymentProblemSheet({
 
             <div>
               <label htmlFor="pp-ref" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Which payment? (optional)</label>
-              <select id="pp-ref" value={ref} onChange={(e) => setRef(e.target.value)} className="min-h-11 w-full rounded-xl border border-border bg-background px-3 text-sm">
-                <option value="">Not sure / no particular payment</option>
-                {receipts.map((r) => (
-                  <option key={r.ref} value={r.ref}>{when(r.paid_at)} · {r.plan === "exam" ? "Mastery" : "Prep"} · {formatNaira(r.amount_naira)} · {r.ref}</option>
-                ))}
-                {presetRef && !receipts.some((r) => r.ref === presetRef) ? <option value={presetRef}>Payment {presetRef}</option> : null}
-              </select>
+              <AppSelect id="pp-ref" value={ref} onValueChange={setRef} className="bg-background"
+                options={[{ value: "", label: "Not sure / no particular payment" }, ...receipts.map((r) => ({ value: r.ref, label: `${when(r.paid_at)} · ${r.plan === "exam" ? "Mastery" : "Prep"} · ${formatNaira(r.amount_naira)} · ${r.ref}` })), ...(presetRef && !receipts.some((r) => r.ref === presetRef) ? [{ value: presetRef, label: `Payment ${presetRef}` }] : [])]} />
               <p className="mt-1 text-xs text-muted-foreground">Only your own payments can be chosen.</p>
             </div>
 
