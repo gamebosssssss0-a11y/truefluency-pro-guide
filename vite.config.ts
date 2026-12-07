@@ -7,6 +7,7 @@
 import path from "node:path";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { loadEnv } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 // Server-side code (email routes, server functions) reads non-VITE_ env vars
 // from process.env. These are never added to the client bundle.
@@ -20,6 +21,23 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    plugins: [VitePWA({
+      strategies: "generateSW", outDir: "dist/client", filename: "sw.js",
+      injectRegister: null, registerType: "autoUpdate", manifest: false,
+      devOptions: { enabled: false },
+      includeAssets: ["manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
+      // autoUpdate defaults to eager activation. Preserve the generated message
+      // handler, but let our sole registrar defer activation during student work.
+      integration: { beforeBuildServiceWorker(options) { options.workbox.skipWaiting = false; } },
+      workbox: {
+        navigateFallback: null, clientsClaim: true, cleanupOutdatedCaches: true,
+        globPatterns: ["**/*.{js,css,mjs,woff2}"], maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        runtimeCaching: [
+          { urlPattern: ({ request, url }) => request.mode === "navigate" && url.origin === self.location.origin && url.pathname === "/" && !url.pathname.startsWith("/~oauth"), handler: "NetworkFirst", options: { networkTimeoutSeconds: 3, cacheableResponse: { statuses: [200] } } },
+          { urlPattern: ({ request, url }) => request.destination !== "document" && url.origin === self.location.origin && /^\/assets\/.+-[\w-]{8,}\.(?:js|css|mjs|woff2)$/.test(url.pathname), handler: "CacheFirst", options: { cacheName: "tf-hashed-assets-v1", cacheableResponse: { statuses: [200] } } },
+        ],
+      },
+    })],
     resolve: {
       alias: {
         // Pin every entities import to the hoisted v4.5.0 copy; nested v7 breaks SSR.

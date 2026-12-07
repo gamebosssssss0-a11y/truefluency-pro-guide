@@ -1,3 +1,4 @@
+import { OfflineSettings } from "@/components/offline-settings";
 import { PlanStatusDiamond } from "@/components/plan-status-diamond";
 import { BackButton } from "@/components/ui/back-button";
 import { cn } from "@/lib/utils";
@@ -84,7 +85,7 @@ function AccountPhotoCard() {
     <div className="surface-list-row mt-2 p-4">
       <div className="flex items-center gap-3">
         {url ? (
-          <img src={url} alt="Your photo" className="h-14 w-14 rounded-full object-cover" />
+          <img src={url} onError={() => setUrl(null)} alt="Your photo" className="h-14 w-14 rounded-full object-cover" />
         ) : (
           <div className="surface-icon-well grid h-14 w-14 shrink-0 place-items-center rounded-full font-display text-lg font-semibold">
             {letter}
@@ -124,7 +125,6 @@ function AccountPhotoCard() {
   );
 }
 
-const extensionAvailable = false;
 
 export function AccountScreen() {
   const { profile, navigate, update, resetSetup } = useProfileData();
@@ -145,7 +145,6 @@ export function AccountScreen() {
   /** Two-tap confirmation: 1 = warning, 2 = final confirm. No typing required. */
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [deleting, setDeleting] = useState(false);
-  const [extensionOpen, setExtensionOpen] = useState(false);
 
   const closeDelete = () => {
     setDeleteAllOpen(false);
@@ -339,39 +338,7 @@ export function AccountScreen() {
 
         <AccountPhotoCard />
 
-        <button
-          type="button"
-          onClick={() => setExtensionOpen(true)}
-          aria-disabled={!extensionAvailable}
-          className="surface-list-row-dashed mt-2 flex w-full items-center gap-3 p-4 text-left"
-        >
-          <div className="surface-icon-well grid h-9 w-9 shrink-0 place-items-center rounded-xl">
-            <Monitor className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-foreground">Browser extension</div>
-            <div className="text-xs text-muted-foreground">See availability and install instructions.</div>
-          </div>
-        </button>
-        <AlertDialog open={extensionOpen} onOpenChange={setExtensionOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <DialogPod icon={Monitor} eyebrow="Chrome Web Store · In review" />
-              <AlertDialogTitle>TrueFluency Pro for Chrome &amp; Edge</AlertDialogTitle>
-              <AlertDialogDescription>
-                Capture lecture slides, past question PDFs and portal notes from your browser straight into your study locker with one click. It is not listed yet; when it is, you will install it from this screen.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <ul className="grid gap-2">
-              {["Instant one-click note capture", "Automatic course sorting"].map((item) => (
-                <li key={item} className="flex items-center gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm font-medium text-foreground">
-                  <Check className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" /> {item}
-                </li>
-              ))}
-            </ul>
-            <AlertDialogFooter><AlertDialogAction className="w-full">Got it</AlertDialogAction></AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <OfflineSettings />
 
         <h2 className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Tools

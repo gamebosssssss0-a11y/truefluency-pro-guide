@@ -14,6 +14,7 @@ import { inspectFileMetadata, setMetadataFlag } from "@/lib/material-metadata";
 import { processMaterialOnServer, submitExtractedPdfText, warmBackend } from "@/lib/backend-api";
 import { extractPdfPageTexts, extractSelectablePdfText } from "@/lib/pdf-extraction.browser";
 import { presignMaterialUpload, confirmMaterialUpload, deleteMaterialFiles } from "@/lib/storage.functions";
+import { getOfflineOwner, removeOfflineFile } from "@/lib/offline-storage";
 import { removeOwnedMaterial } from "@/lib/library.functions";
 
 export type UploadStage =
@@ -683,7 +684,9 @@ export async function listAllUserMaterials() {
 }
 
 export async function deleteMaterial(m: Pick<CourseMaterial, "id">) {
+  const owner = getOfflineOwner();
   await removeOwnedMaterial({ data: { materialId: m.id } });
+  if (owner) await removeOfflineFile(owner, m.id);
 }
 
 /**

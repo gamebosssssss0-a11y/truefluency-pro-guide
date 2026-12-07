@@ -6,6 +6,8 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 
+import { clearOfflineAvatar, getOfflineAvatar, getOfflineOwner, saveOfflineAvatar } from "@/lib/offline-storage";
+
 const BUCKET = "course-materials";
 const SIZE = 512;
 
@@ -36,16 +38,22 @@ export async function getMyAvatar(): Promise<{ path: string | null; url: string 
   const uid = session.session?.user.id;
   if (!uid) return { path: null, url: null };
 
-  const { data } = await supabase
-    .from("profiles")
-    .select("avatar_path")
-    .eq("user_id", uid)
-    .maybeSingle();
-  const path = data?.avatar_path ?? null;
-  if (!path) return { path: null, url: null };
+  if (!navigator.onLine) return { path: null, url: await getOfflineAvatar(uid) };
+  try {
+    const { data, error } = await supabase.from("profiles").select("avatar_path").eq("user_id", uid).maybeSingle();
+    if (error) throw error;
+    const path = data?.avatar_path ?? null;
+    if (!path) { await clearOfflineAvatar(uid); return { path: null, url: null }; }
+    const { data: signed, error: signingError } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
+    if (signingError || !signed?.signedUrl) throw signingError ?? new Error("Photo unavailable");
+    const response = await fetch(signed.signedUrl, { cache: "no-store" });
+    if (!response.ok) throw new Error("Photo unavailable");
+    const blob = await response.blob();
+    if (getOfflineOwner() !== uid) return { path: null, url: null };
+    await saveOfflineAvatar(uid, blob);
+    return { path, url: signed.signedUrl };
+  } catch { return { path: null, url: await getOfflineAvatar(uid) }; }
 
-  const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
-  return { path, url: signed?.signedUrl ?? null };
 }
 
 /** Crop, upload, then record the path. Returns a signed URL for immediate display. */
@@ -83,8 +91,10 @@ export async function uploadMyAvatar(file: File): Promise<{ path: string; url: s
     await supabase.storage.from(BUCKET).remove([old]);
   }
 
+  await clearOfflineAvatar(uid);
+  await saveOfflineAvatar(uid, square);
   const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
-  return { path, url: signed?.signedUrl ?? null };
+  return { path, url: getOfflineOwner() === uid ? signed?.signedUrl ?? null : null };
 }
 
 export async function removeMyAvatar(): Promise<void> {
@@ -96,6 +106,8 @@ export async function removeMyAvatar(): Promise<void> {
     .select("avatar_path")
     .eq("user_id", uid)
     .maybeSingle();
-  await supabase.from("profiles").update({ avatar_path: null }).eq("user_id", uid);
+  const { error } = await supabase.from("profiles").update({ avatar_path: null }).eq("user_id", uid);
+  if (error) throw error;
+  await clearOfflineAvatar(uid);
   if (data?.avatar_path) await supabase.storage.from(BUCKET).remove([data.avatar_path]);
 }

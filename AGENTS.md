@@ -45,3 +45,10 @@
 - Keep editorial styling scoped to landing surfaces, plan previews and insignia; this prevents public-page typography and accents changing study screens.
 - Derive advertised discount percentages in the browser-safe plan-offer module from shared prices, and show founding badges only on public previews; billing quotes remain authoritative for account previews.
 - The shared illustration Frame gates CSS motion by clipped intersection, document visibility and reduced-motion preference; this prevents hidden carousel and sheet artwork from animating.
+
+## Installable app and private offline storage
+- Generate the app-shell worker with vite-plugin-pwa; only pwa.ts registers it, refusing development, iframe and platform preview hosts, because stale workers must not intercept editor changes.
+- Preserve NetworkFirst public-root navigations and same-origin hashed assets only; never cache RPC, API, auth redirects or shared/private response pages in the worker.
+- Keep registerType autoUpdate but disable generated eager skipWaiting in beforeBuildServiceWorker; the provider defers activation during mock/study work and never reloads a live session.
+- All persistent offline bytes pass through offline-storage with active authenticated-owner checks, serialized writes, account-generation guards and bounded oldest-first eviction; peer previews remain memory-only to retain revocation semantics.
+- Keep the legacy PDF cache adapter nonpersistent and clear its unscoped store; preserve account-keyed in-memory viewer bytes, and persist owner bytes only after successful viewing.

@@ -216,6 +216,7 @@ export function PdfViewer({
   explainPanelOpen = false,
   disableCache = false,
   httpHeaders,
+  onOpenedBytes,
 }: {
   url: string;
   fileName: string;
@@ -228,7 +229,15 @@ export function PdfViewer({
   /** Revocation-aware same-origin previews must be re-authorized for every range request. */
   disableCache?: boolean;
   httpHeaders?: Record<string, string>;
+  onOpenedBytes?: (buffer: ArrayBuffer) => void | Promise<void>;
 }) {
+  const openedBytesRef = useRef(onOpenedBytes);
+  openedBytesRef.current = onOpenedBytes;
+  useEffect(() => {
+    const clear = () => { memoryCache = null; };
+    window.addEventListener("tf-private-preview-clear", clear);
+    return () => { window.removeEventListener("tf-private-preview-clear", clear); };
+  }, []);
   const [doc, setDoc] = useState<PdfDoc | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -337,6 +346,7 @@ export function PdfViewer({
               if (!alive) return;
               memoryCache = { key: fileKey, buffer };
               await putCachedPdf(fileKey, buffer);
+              await openedBytesRef.current?.(buffer);
             } catch {
               /* offline or blocked: nothing to cache, streaming still works */
             }

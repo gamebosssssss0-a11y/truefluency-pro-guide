@@ -98,6 +98,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
+      { name: "theme-color", content: "#1B2A4A" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { name: "viewport", content: "width=device-width, initial-scale=1, interactive-widget=resizes-content" },
       { name: "google-site-verification", content: "xEvr3Eu6d1Zjae6BP1Anhv20kYksnNs2OyDCdUv6v28" },
       { title: "TrueFluency Pro: AI Exam Prep for UI Students" },
@@ -139,6 +142,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
     ],
     links: [
+      { rel: "manifest", href: "/manifest.json" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/truefluency-mark.jpg", type: "image/jpeg" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },

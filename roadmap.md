@@ -60,3 +60,10 @@
 - [x] Phase 2: all nine plain dropdowns replaced with the themed dropdown.
 - [x] Phase 3: tab indicator softened into a centred glowing pip.
 - [ ] Remaining document items: many are already shipped (theme reveal, submit-unanswered sheet, mock dock) or rely on unverified claims; each needs a code check before change.
+
+# Installable app and offline files (Dec 2026)
+- [x] Manifest, mask-safe icons and generated worker with preview refusal and non-disruptive updates.
+- [x] Owner-scoped file/avatar storage, 20-file / 150 MB limits, removal and account-switch cleanup.
+- [x] Library offline badges/opening, Settings installation/offline list and dismissed-once install sheet.
+- [ ] Run storage/update regressions, existing tests and 360px browser checks.
+- [ ] Published installed-device update/offline checks: requires publication and a real installed device; authenticated real-file checks require an authorized session.

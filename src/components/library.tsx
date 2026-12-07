@@ -6,9 +6,11 @@
 import { ErrorCard } from "@/components/error-card";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Copy, Eye, FolderOpen, Loader2, MoreHorizontal, Search, Share2, Trash2, Upload, X,
+  Check, Copy, Eye, FolderOpen, Loader2, MoreHorizontal, Search, Share2, Trash2, Upload, X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { usePwa } from "@/components/pwa-provider";
+import { getCachedFileBuffer, listOfflineFiles, saveFileForOffline, OFFLINE_CHANGED, OFFLINE_MISSING } from "@/lib/offline-storage";
 import { PlanBanner } from "@/components/plan-banner";
 import { HeaderLogo } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -205,6 +207,15 @@ function SaveLabel({ saving, saved }: { saving: boolean; saved: boolean }) {
 
 export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   const { navigate, profile, activeCourseCode, update } = useProfileData();
+  const { userId } = usePwa();
+  const [offlineIds, setOfflineIds] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    let alive = true;
+    setOfflineIds(new Set());
+    const refresh = () => { if (userId) void listOfflineFiles(userId).then(rows => { if (alive) setOfflineIds(new Set(rows.map(row => row.fileId))); }); };
+    refresh(); window.addEventListener(OFFLINE_CHANGED, refresh); window.addEventListener("focus", refresh);
+    return () => { alive = false; window.removeEventListener(OFFLINE_CHANGED, refresh); window.removeEventListener("focus", refresh); };
+  }, [userId]);
   const [rail, setRail] = useState<Rail>("locker");
   const [locker, setLocker] = useState<LockerFile[] | null>(null);
   const [lockerError, setLockerError] = useState(false);
@@ -234,8 +245,17 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
     { fileName: string; token: string; expiresAt: string; usesLeft: number; maxUses: number } | null
   >(null);
   const [preview, setPreview] = useState<
-    { id: string; file_name: string; file_type: string; course_code: string; url: string | null; readyForMocks: boolean; peer: boolean; headers?: Record<string, string>; failed?: boolean; reason?: string } | null
+    { id: string; file_name: string; file_type: string; course_code: string; url: string | null; readyForMocks: boolean; peer: boolean; headers?: Record<string, string>; failed?: boolean; reason?: string; ownerId?: string; cacheable?: boolean } | null
   >(null);
+  useEffect(() => {
+    const clear = () => { setPreview(null); setLocker(null); setShelf(null); setMyAvatarUrl(null); ++lockerRequestRef.current; lockerOwnerRef.current = null; };
+    window.addEventListener("tf-private-preview-clear", clear);
+    return () => window.removeEventListener("tf-private-preview-clear", clear);
+  }, []);
+  useEffect(() => {
+    const url = preview?.url;
+    return () => { if (url?.startsWith("blob:")) URL.revokeObjectURL(url); };
+  }, [preview?.url]);
   const [pageExplanation, setPageExplanation] = useState<{ courseCode: string; page: number; fileName: string; text: string; previewUrl?: string } | null>(null);
   const [flippingToChat, setFlippingToChat] = useState(false);
   const handoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -259,7 +279,9 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
   const loadLocker = useCallback(async () => {
     const requestId = ++lockerRequestRef.current;
     try {
-      const { data: authData, error: authError } = await supabase.auth.getUser();
+      const { data: authData, error: authError } = navigator.onLine
+        ? await supabase.auth.getUser()
+        : await supabase.auth.getSession().then(({ data, error }) => ({ data: { user: data.session?.user ?? null }, error }));
       if (authError) throw authError;
       const uid = authData.user?.id;
       if (requestId !== lockerRequestRef.current) return;
@@ -275,6 +297,7 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
       if (cachedFiles !== null) setLocker(cachedFiles);
       else if (previousOwner !== uid) setLocker(null);
       setLockerError(false);
+      if (!navigator.onLine) { setLocker(cachedFiles ?? []); return; }
       const { data, error } = await supabase
         .from("course_materials")
         .select(
@@ -320,7 +343,7 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
     }
   }, [shelfCourse, debouncedSearch]);
 
-  useEffect(() => { if (active) void loadLocker(); }, [active, loadLocker]);
+  useEffect(() => { if (active && userId) void loadLocker(); }, [active, userId, loadLocker]);
   useEffect(() => {
     const refresh = () => { if (active) void loadLocker(); };
     window.addEventListener("course-materials-refresh", refresh);
@@ -454,6 +477,17 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
       });
     try {
       if (!peer) {
+        const uid = userId;
+        if (!uid) throw new Error("Sign in to view this file.");
+        const cacheable = !locker?.find(file => file.id === item.id)?.is_peer_copy;
+        if (!navigator.onLine) {
+          const bytes = cacheable ? await getCachedFileBuffer(uid, item.id) : null;
+          if (!bytes) { fallback(true, OFFLINE_MISSING); setBusy(false); return; }
+          const mime = item.file_type.toLowerCase() === "pdf" ? "application/pdf" : "image/*";
+          const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+          setPreview({ ...item, url, peer: false, ownerId: uid, cacheable });
+          setBusy(false); return;
+        }
         // The server function throws on failure, so one retry covers a
         // transient signing error; the surfaced message is its error text.
         const sign = async (): Promise<{ url: string }> => {
@@ -471,11 +505,12 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
             throw new Error(error instanceof Error ? error.message : String(error));
           }
         }
+        if (lockerOwnerRef.current !== uid) return;
         setBusy(false);
         setPreview({
           id: item.id, file_name: item.file_name, file_type: item.file_type,
           course_code: item.course_code, url: signed.url,
-          readyForMocks: item.readyForMocks, peer: false,
+          readyForMocks: item.readyForMocks, peer: false, ownerId: uid, cacheable,
         });
         return;
       }
@@ -496,6 +531,23 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
       setBusy(false);
       fallback(true, e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const cacheOpenedPreview = async (buffer: ArrayBuffer) => {
+    if (!preview?.ownerId || preview.peer || !preview.cacheable || preview.url?.startsWith("blob:")) return;
+    await saveFileForOffline(preview.ownerId, {
+      userId: preview.ownerId, fileId: preview.id, fileName: preview.file_name,
+      courseCode: canonicalCourseCode(preview.course_code), sizeBytes: buffer.byteLength,
+      mimeType: preview.file_type.toLowerCase() === "pdf" ? "application/pdf" : "image/*", cachedAt: Date.now(),
+    }, buffer);
+  };
+  const cacheOpenedImage = async () => {
+    if (!preview?.url || preview.peer || !preview.cacheable || preview.url.startsWith("blob:")) return;
+    try {
+      const response = await fetch(preview.url, { cache: "no-store" });
+      if (!response.ok || Number(response.headers.get("content-length") ?? 0) > 150 * 1024 * 1024) return;
+      await cacheOpenedPreview(await response.arrayBuffer());
+    } catch { /* online image still displays */ }
   };
 
   const thumbnailSource = async (id: string, peer: boolean) => {
@@ -629,6 +681,7 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <ReadyPill ready={f.readyForMocks} />
+                          {!f.is_peer_copy && offlineIds.has(f.id) ? <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent"><Check className="h-3 w-3" />Available offline</span> : null}
                           {f.published ? (
                             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-foreground">On shelf</span>
                           ) : null}
@@ -932,15 +985,16 @@ export function LibraryScreen({ active = true }: { active?: boolean } = {}) {
                 preview.peer ? (
                   <AuthorizedPreviewImage url={preview.url} headers={preview.headers} alt={preview.file_name} />
                 ) : (
-                  <img src={preview.url} alt={preview.file_name} className="mx-auto h-full object-contain" />
+                  <img src={preview.url} onLoad={() => void cacheOpenedImage()} onError={() => setPreview(current => current ? { ...current, failed: true, reason: navigator.onLine ? "We couldn’t load this image." : OFFLINE_MISSING } : null)} alt={preview.file_name} className="mx-auto h-full object-contain" />
                 )
               ) : preview?.url && preview.file_type.toLowerCase() === "pdf" ? (
                 <Suspense fallback={<div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">Opening PDF viewer…</div>}>
                   <PdfViewer
                     url={preview.url}
                     fileName={preview.file_name}
-                    fileKey={preview.id}
-                    disableCache={preview.peer}
+                    fileKey={preview.ownerId ? `${preview.ownerId}:${preview.id}` : preview.id}
+                    disableCache={preview.peer || !preview.cacheable}
+                    onOpenedBytes={cacheOpenedPreview}
                     httpHeaders={preview.headers}
                     onClose={() => { setPreview(null); setPageExplanation(null); }}
                     onCancel={() => { setPreview(null); setPageExplanation(null); }}

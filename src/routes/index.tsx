@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertCircle, BookOpen, Bot, Calculator, MessageCircle, Target } from "lucide-react";
+import { PwaProvider } from "@/components/pwa-provider";
 import { TrialPrompt } from "@/components/trial-prompt";
 import { createFileRoute } from "@tanstack/react-router";
 import { ProfileProvider, SwipePreviewProvider, useProfile, type AppView } from "@/lib/profile-store";
@@ -81,9 +82,11 @@ function Index() {
   return (
     <ThemeProvider>
       <ProfileProvider>
-        <ScreenBoundary>
-          <Router />
-        </ScreenBoundary>
+        <PwaProvider>
+          <ScreenBoundary>
+            <Router />
+          </ScreenBoundary>
+        </PwaProvider>
       </ProfileProvider>
     </ThemeProvider>
   );
