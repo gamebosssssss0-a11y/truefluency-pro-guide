@@ -65,5 +65,5 @@
 - [x] Manifest, mask-safe icons and generated worker with preview refusal and non-disruptive updates.
 - [x] Owner-scoped file/avatar storage, 20-file / 150 MB limits, removal and account-switch cleanup.
 - [x] Library offline badges/opening, Settings installation/offline list and dismissed-once install sheet.
-- [ ] Run storage/update regressions, existing tests and 360px browser checks.
+- [x] Run storage/update regressions, existing tests and 360px browser checks.
 - [ ] Published installed-device update/offline checks: requires publication and a real installed device; authenticated real-file checks require an authorized session.
