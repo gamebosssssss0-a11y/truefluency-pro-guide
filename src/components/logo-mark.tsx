@@ -2,6 +2,7 @@
  * TrueFluency PRO logo mark: the indigo squircle with the white flowing wave
  * and amber tip. Single source of truth for the logo everywhere in the app.
  */
+// Keep this local URL shared by headers, splash and sign-in for offline entry.
 export const LOGO_MARK_URL = "/truefluency-mark.jpg";
 
 export const LOGO_VIEWBOX = "0 0 100 64";

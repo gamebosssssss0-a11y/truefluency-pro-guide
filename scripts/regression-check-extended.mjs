@@ -149,7 +149,7 @@ test("the supplied mark is shared, the splash stays static, and sign-in owns the
   assert.match(styles, /\.sonic-mark-in\s*\{\s*animation:\s*sonic-mark-in/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(mark, /LOGO_MARK_URL = "\/truefluency-mark\.jpg"/);
-  assert.match(root, /href: "\/truefluency-mark\.jpg", type: "image\/jpeg"/);
+  assert.match(root, /href: "\/favicon\.png", type: "image\/png"/);
   assert.doesNotMatch(splash, /SonicUnfurlLoader/);
   assert.match(splash, /Plays on every app entry/);
   assert.match(splash, /window\.setTimeout\(advance, 1900\)/);

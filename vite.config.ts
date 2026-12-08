@@ -8,6 +8,7 @@ import path from "node:path";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { OFFLINE_BRAND_ASSETS } from "./src/lib/pwa-assets";
 
 // Server-side code (email routes, server functions) reads non-VITE_ env vars
 // from process.env. These are never added to the client bundle.
@@ -25,7 +26,7 @@ export default defineConfig({
       strategies: "generateSW", outDir: "dist/client", filename: "sw.js",
       injectRegister: null, registerType: "autoUpdate", manifest: false,
       devOptions: { enabled: false },
-      includeAssets: ["manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
+      includeAssets: OFFLINE_BRAND_ASSETS,
       // autoUpdate defaults to eager activation. Preserve the generated message
       // handler, but let our sole registrar defer activation during student work.
       integration: { beforeBuildServiceWorker(options) { options.workbox.skipWaiting = false; } },

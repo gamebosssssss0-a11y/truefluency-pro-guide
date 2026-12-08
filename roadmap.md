@@ -1,5 +1,13 @@
 # Requested hardening
 
+## Android launch and supplied logo
+
+- [x] Read the supplied brief and relevant launch, logo, manifest, worker and opening-screen files.
+- [x] Replace branding derivatives using only the supplied image; black Android launch canvas, separate mask-safe icons and explicit logo precaching.
+- [x] Preserve all in-app opening screens, timing and navigation, including the existing splash background.
+- [ ] Verify logo assets, offline precache contract, regressions and phone-width rendering.
+- [ ] Actual installed Android launch: requires publication and a real phone; existing installations may need reinstalling to refresh system-cached icons and launch colors.
+
 ## Illustration craft upgrades
 
 - [x] Add the five requested sets of micro-details without changing illustration composition or existing tokens.

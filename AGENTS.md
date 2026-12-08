@@ -52,3 +52,4 @@
 - Keep registerType autoUpdate but disable generated eager skipWaiting in beforeBuildServiceWorker; the provider defers activation during mock/study work and never reloads a live session.
 - All persistent offline bytes pass through offline-storage with active authenticated-owner checks, serialized writes, account-generation guards and bounded oldest-first eviction; peer previews remain memory-only to retain revocation semantics.
 - Keep the legacy PDF cache adapter nonpersistent and clear its unscoped store; preserve account-keyed in-memory viewer bytes, and persist owner bytes only after successful viewing.
+- Keep installation-critical logo/icon derivatives local in public and explicitly precached via pwa-assets; offline startup must not depend on a CDN, and separate any/maskable icons preserve Android's circular safe zone without shrinking the ordinary launch icon.
