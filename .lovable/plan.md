@@ -1,94 +1,101 @@
-# TrueFluency Pro — Item-by-Item Build Plan (82 items)
+# TrueFluency Pro — Corrected Master Implementation Prompt
 
-I checked the prompt against the app. Some file names in the prompt don't exist in the app, and some items are already built. Each item below is marked:
-**Build** (new work) · **Verify** (probably already built; check it and fix any gaps) · **Correct** (the prompt is wrong; the right version is noted).
+You are implementing fixes and features in TrueFluency Pro (TanStack Start v1, React 19, Tailwind v4, Lovable Cloud). Before you edit any file, read it, and read every file it imports that you will change. Never invent files, symbols, fields or APIs: if a referenced thing does not exist, search for the real one; if there is none, report it instead of creating a fake.
 
-Work runs in 6 phases. Each phase ends with tests, a 360px check and a commit before the next one starts.
+## Global rules
+- Use brand tokens only: cream, card, navy, gold, bright gold, dark canvas and dark card. Use no new colours and no hardcoded colour utilities.
+- Customer-facing plan names are Free, Prep and Mastery. The internal keys stay free/core/exam.
+- Take every price from `src/lib/pricing-copy.ts`. Never write a price inline.
+- The in-app splash ("Tap to skip") and the app's opening sequence stay unchanged.
+- Work at a 360px width with no sideways scroll. Touch targets are at least 44px. Every animation is gated by reduced motion and pauses when the element is offscreen.
+- Apply the design rules only to screens you touch: at most 3 type sizes and 2 weights, left-aligned reading text, `tabular-nums` on every number, no card inside a card, and one solid primary button per screen.
+- Make no claims that can't be checked: no research statistics, no official University of Ibadan endorsement, no invented testimonials.
+- Work in 6 phases. At the end of each phase, run `bunx vitest run` and check 360×640 in light mode, dark mode and reduced motion. Add one test for each business rule. Then commit before starting the next phase.
 
----
-
-## Phase 1 — Data safety and honesty (the most important fixes)
-| # | Item | Status | Plan |
-|---|---|---|---|
-| 30 | Course pruning guard | Verify | If a course read fails or comes back incomplete, never delete courses. Test three cases: a failed read, a removal during a slow read, and removing the last course |
-| 37 | One mock-save serializer | Build | One shared attempt mapper for the immediate save and the background save |
-| 38 | Regrade updates Home | Build | Submit and Review share one grading function, and the local topic summary is rebuilt after a regrade |
-| 41 | Double-tap lock on generation | Verify/Build | Lock the button synchronously; keep the "find a running job" check before the daily-limit check |
-| 42, 34 | Peer files memory-only; teardown keeps saved files | Verify | Full-file viewer uses the server's `cacheable` flag; offline reads need an explicit owner entry |
-| 29, 40 | Sign-out purge | Build | Clear sessionStorage, the calculator and app keys, chat mirrors, the query cache and in-memory PDFs |
-| 39 | No blob links saved in chat | Verify/Build | Revoke blob links and never save them to history |
-| 36 | Question guard | Build | Drop questions with fewer than 4 options or no explanation, and show a gentle notice |
-| 35 | Review resets per attempt | Build | Key the review screen by attempt id |
-| 32, 9 | Tutor policy | Build | Free gets no Tutor (matches your saved rule). Update `canUseTutorMode`, its test, the picker and plan copy. **Render must also refuse Free Tutor requests; I can't change Render from here** |
-| 10 | No "1 Jan 2100" | Build | Synthetic far-future dates show "Active plan"; real dates show "Renews in N days" |
-| 33 | Section error boundaries | Build | Localized boundaries with Retry around the PDF viewer, math rendering, chat and CGPA |
+## Phase 1 — Data safety and honesty
+1. Course pruning (`src/lib/cloud-sync.ts`): keep "ready to write" separate from "allowed to prune". Never delete cloud courses after a failed or incomplete read. Test three cases: a failed read, a removal during a slow read, and removing the last course.
+2. Mock saves: `pushMockAttempt` and `pushCloudProfile` use one shared attempt-to-row mapper. The loader mapping stays consistent with it, and saves keep their current timing.
+3. Regrade (`src/components/mock-test-flow.tsx`): Submit and Review share one grading function. After a regrade, rebuild `profile.topicScores` with `latestTopicScores` so Home updates. Blanks count against the overall score but not against topic scores; invalid questions are excluded from both.
+4. Generation lock: add a synchronous ref lock against double taps. Keep job discovery and `existing_job_id` ahead of the daily-limit dry run.
+5. Peer files: the full-file viewer persists a file only when the signing response says `cacheable`. Offline reads require an explicit non-peer locker entry. Peer files stay in memory only. Provider teardown never deletes saved files.
+6. Sign-out: clear sessionStorage, the app's `tf.*` and `truefluency-*` keys, chat mirrors, the query cache and in-memory PDF bytes.
+7. Chat: revoke blob URLs and never save them to history.
+8. Question guard: drop questions with fewer than 4 options or an empty explanation, and show a gentle notice.
+9. Review: key the review screen by attempt id.
+10. Tutor policy: `canUseTutorMode` returns false for Free. Update `tutor-entitlement.test.ts`, the mode picker, plan copy and the illustrations. Report that Render must also refuse Free Tutor requests.
+11. Dates: synthetic far-future expiry dates (for example year 2100) show "Active plan". Real dates show "Renews in N days".
+12. Error boundaries: add a section boundary with a Retry button around the PDF viewer, math rendering, chat and the CGPA screens.
 
 ## Phase 2 — Sign-in, sharing and plans
-| # | Item | Status | Plan |
-|---|---|---|---|
-| 1 | Splash vs "Signing you in" | Build | Show the signing-in loader only when a saved session exists; guests go from splash straight to Landing. The in-app splash stays as it is |
-| 2 | Shared links for signed-in users | Build | Keep the share link through sign-in and open it inside the app (the share code lives in the chat-sharing server file, not `api/public/share.ts`) |
-| 3 | "Verilo" naming | Build | Every assistant title and share preview says Verilo |
-| 4 | Free / Prep / Mastery names | Verify | Search all customer-facing text for "Core" and "Exam" and fix any found |
-| 5 | Free has no diamond | Verify | Diamonds only on Prep and Mastery. **Correct:** the existing Free compass indicator gets removed |
-| 6 | Non-scrolling plan preview | Build | Full-screen sheet with swipe cards and dots; each card fits in a 640px-tall screen |
-| 7 | Pre-signup CTAs | Build | Guests see "Get started free" or "Start Prep", which lead to sign-up |
-| 8 | Upgrade prompts on Home only | Build | Remove them from Practice (inside the mock tests tab) and My Files; limit pop-ups stay |
-| 26 | Simpler payment consent | Build | Three points (amount, 30 days, instant access) and one "Pay securely with Paystack" button |
+13. Show the signing-in loader only when a stored session exists. Guests go from the splash to Landing.
+14. Shared chat and mock links: keep the share parameter through sign-in, then open the shared item inside the signed-in app (trace the real share code in `src/lib/chat-sharing.server.ts` and its route).
+15. Every assistant name and share preview says "Verilo".
+16. Search all customer-facing text for "Core" and "Exam" and replace them with Prep and Mastery.
+17. Free shows no insignia; remove the Free compass. Prep and Mastery keep their diamonds.
+18. The plan preview (`src/components/landing/plan-sheet.tsx`) becomes a full-screen swipe sheet with dots. Each card fits in a 640px-tall screen without scrolling inside it.
+19. Guest buttons read "Get started free" and "Start Prep" and lead to sign-up.
+20. Upgrade banners appear on Home only. Remove them from Practice and My Files, and keep the pop-ups shown when a limit is reached.
+21. Payment consent (`src/components/upgrade.tsx`): show three points (amount, 30 days of access, instant activation) and one "Pay securely with Paystack" button.
 
-## Phase 3 — Study screens and layout
-| # | Item | Status | Plan |
-|---|---|---|---|
-| 11 | Separate policy sheets | Build | Privacy, Refund and Terms each get their own bottom sheet and link (I'll find where they live today) |
-| 12 | CGPA calculator in 3 steps | Build | Level and semesters → courses and grades → result with class of degree |
-| 13 | Goal setter in 3 steps | Build | Current CGPA → target → this semester's courses and daily quotas |
-| 14 | App walkthrough | Build | A 4-step spotlight tour that replaces the redirect that goes nowhere |
-| 15 | Tap-origin theme change | Verify | 400ms circle from the tap point; instant under reduced motion |
-| 16, 17 | File cards | Build | Account files use the same 16:10 preview card. Course Shelf adds a unit pill and a progress ring. **Correct:** the faculty tag shows only where the course data has one |
-| 18, 19 | PDF scrolling; "Ask Verilo" button | Build | Allow vertical touch scrolling; rename the button and add the Verilo icon |
-| 20, 21 | Mock loading screen | Build | Center the mascot exactly; the header scrolls away with the page |
-| 23 | Retake vs new mock | Build | "Practice missed questions" reuses the questions you got wrong; "Generate fresh mock" uses the daily allowance |
-| 24 | Chat limit banner | Build | Banner with the countdown read from Render's live response, never reset in the browser |
-| 25 | Exam countdown card | Build | Ivory card with tabular numbers and a progress bar |
-| 27, 46 | Dropdowns | Verify | AppSelect everywhere, 44px targets, 16px text, extra edge padding |
-| 43 | Keyboard | Verify | Already resizes the content; check chat and CGPA sheets |
-| 44 | Flashcard swipe lock | Build | Add the swipe-lock marker to the card surface |
-| 49 | Badge contrast | Build | Amber, green and coral badge text at 4.5:1 or better in light mode |
-| 51 | Clear extraction errors | Build | Specific messages for scanned or text-less PDFs |
-| 52 | Status bar colour | **Decision** | You earlier asked for a black launch screen. This item asks for navy. I'll keep black unless you say otherwise |
+## Phase 3 — Study screens
+22. Split the policies into separate Privacy, Refund and Terms sheets, each with its own link.
+23. Turn the CGPA calculator into 3 steps: level and semesters, then courses and grades, then the result with the class of degree.
+24. Turn the goal setter into 3 steps: current CGPA, then target, then this semester's courses and daily quotas.
+25. Replace the walkthrough's redirect, which goes nowhere, with a 4-step spotlight tour: Home, Mocks, Verilo and My Files.
+26. Theme change: a 400ms circle that spreads from the tap point, instant under reduced motion. Check the existing version and fix any gaps.
+27. Account files use the same 16:10 preview cards as the shelf. Shelf cards add a unit pill and a progress ring, plus a faculty tag only where the course data has one.
+28. PDF viewer: allow vertical touch scrolling and rename the button to "Ask Verilo".
+29. Mock loading screen: center the mascot inside the rings, and let the header scroll away with the page.
+30. Result screen: "Practice missed questions" re-drills the wrong answers with no new generation. "Generate fresh mock" uses the daily allowance.
+31. Chat limit: show a banner card with the countdown taken from Render's live usage response. Never reset usage in the browser.
+32. Exam countdown: an ivory card with tabular numbers and a progress bar.
+33. Dropdowns: AppSelect everywhere, 44px rows, 16px text and collision padding of 16.
+34. Keyboard: check that chat and CGPA inputs stay visible when the keyboard opens (the viewport already resizes the content).
+35. Add `data-swipe-lock` to the flashcard surface.
+36. Light-mode badge text has a contrast ratio of at least 4.5:1.
+37. Extraction errors: say specifically when a PDF is scanned or has no selectable text.
+38. The status bar and launch colour stay black, as the owner asked earlier. Do not change them to navy.
 
-## Phase 4 — Adaptive CGPA guidance (rules 1–17)
-- **Rules 1–4:** a pure, tested module for daily quotas, `round(minutes / velocity) × credit multiplier`, using the four velocities and the unit multipliers. Each value gets one test.
-- **Rules 5–16:** 12 presets chosen by fixed rules from the target, level, days to exam and weak topics (sub-50%), with tests for each trigger. **Correct:** the Clinical preset only applies to health-science courses; Tutor-dependent presets fall back to review for Free users.
-- **Rule 17:** a rest advisory that pops up after more than 3 mocks in 4 hours or 180 minutes of study. It can be dismissed, and "Continue to new mock" starts generation right away. **It never blocks.** Tests prove it never blocks. **Correct:** the "2.4× retention" research claim is removed because it can't be checked; neutral wording replaces it.
+## Phase 4 — Adaptive CGPA guidance (pure and fully tested)
+39. Daily quota: `round(targetMinutes / velocity) × creditMultiplier`.
+    - Velocities, in minutes per question: Calculative 3.0, Practical 2.0, Conceptual 1.5, GES 0.75.
+    - Multipliers: 1 unit 0.7, 2 units 0.9, 3 units 1.15, 4 or more units 1.35.
+40. Twelve presets chosen by fixed rules:
+    - Freshman Ramp: 100 Level, days 1–3.
+    - First Class Defense: target ≥ 4.50.
+    - Second Class Elevation: target 3.50–4.49.
+    - Probation Rescue.
+    - Calculation Mastery.
+    - GES Speed Sprint: 45s per question.
+    - Exam Eve: 72 hours or less to the exam.
+    - Weak Topic Isolation: topics under 50%.
+    - Steady Pacer: 18–24 units.
+    - Clinical Diagnostic: health-science courses only.
+    - Flashcard Retention.
+    - Comprehensive Benchmark.
+    Presets that rely on Tutor fall back to review for Free users. Add a test for each trigger.
+41. Rest advisory: after more than 3 mocks in 4 hours or 180 minutes of study, show a dismissible bottom sheet. "Review today's mistakes" opens Review. "Continue to new mock" starts generation right away. It never blocks; prove that with a test. Use neutral wording with no statistics.
 
-## Phase 5 — The 8 reward insignia
-- 8 detailed vector medals using brand tokens, as designed in the prompt (star with laurel, shield, winged stopwatch, staircase with torch, magnifier seal, anchor, protected flame, passport seal). Each has a locked state, an earned state and a gentle reveal animation that stays still under reduced motion.
-- "Real professional images" = hand-crafted, high-detail vector medals, which stay sharp, work offline and stay light. Each award is triggered by a tested rule tied to real study data, and earned awards are saved with the profile.
-- **Correct:** "UI 5.0" and "UI Faculty Seal" wording stays generic so it doesn't imply an official University of Ibadan endorsement.
+## Phase 5 — 8 reward insignia
+42. Build 8 detailed vector medals using brand tokens only: First Class Pace, Calculation Shield, GES Sprinter, Week One Striker, Mistake Autopsy, High Unit Anchor, Streak Preserver and Exam Ready Passport.
+    - Each has a locked state, an earned state and a reveal animation that stays still under reduced motion.
+    - Each award comes from a tested rule based on real study data, and earned awards are saved with the profile.
+    - The wording stays generic, with no official university seal.
 
-## Phase 6 — Batch 2 tools and finishing touches
-| Item | Plan |
-|---|---|
-| 5.1 Calculator | Model badge, solar strip, DEG/S/M/Math indicators, bevelled keys with colour zones, stacked fractions and an S⇔D toggle; the existing maths engine stays |
-| 5.2 Tutor handover | Replace the flip with a PDF glide-down (220ms), chat rising (320ms) and the attachment chip settling into place |
-| 5.3 Flashcards | 3D flip. **Correct:** interval labels come from the real FSRS schedule for each card, not the fixed values in the prompt |
-| 5.4 Mock review | Tutor retry hint, 3-layer review (concept, steps, why your answer was wrong) and a question mini-map. Builds on the existing review and jump panel |
-| 22 | Install button calls the native prompt already captured in `pwa-provider.tsx`; manual steps show only when it isn't available |
-| 28, 47 | Memoize heavy summaries; load the calculator, CGPA screens and policies only when opened |
-| 45 | **Correct:** there is no FSRS server clock today. Use the server's saved timestamp when available, otherwise the device clock with a check for clock jumps |
-| 48 | Remove the three duplicate screen files outside `src/` (after you say yes) |
-| 50 | **Correct:** there's no analytics module; the existing event calls get a small offline queue |
-| Design rules | Over 3 type sizes, 2 weights, left alignment, tabular numbers, no card-in-card and one main button. Applied screen by screen as each phase touches it, not as one big rewrite |
+## Phase 6 — Study tools and finishing touches
+43. Calculator: model badge, solar strip, DEG, S, M and Math indicators, bevelled keys with colour zones, stacked fractions and an S⇔D toggle. Keep the existing maths engine.
+44. Tutor handover: replace `.shelf-flip-exit`. The PDF glides down in 220ms, the chat rises in 320ms, and the attachment chip settles into the composer. Reduced motion makes it instant.
+45. Flashcards: a 3D flip. Rating labels show the real FSRS interval for each card. Reduced motion uses a cross-fade.
+46. Mock review: a Tutor retry hint, a 3-layer explanation (concept, steps, why the chosen answer was wrong) and a mini-map. Build on the existing review and jump panel.
+47. Install: call the `beforeinstallprompt` event already captured in `pwa-provider.tsx`. Show manual steps only when that event isn't available.
+48. Performance: memoize heavy summaries, and lazy-load the calculator, the CGPA screens and the policies.
+49. FSRS timing: use the server's saved timestamp when available. Otherwise use the device clock, with a guard against clock jumps.
+50. Analytics: add a small offline queue around the existing event calls. There is no analytics module today.
+51. Ask the owner before deleting the duplicate top-level `chatbot.tsx`, `mock-test-flow.tsx` and `upgrade.tsx`.
 
----
-
-## Checks after every phase
-- Run all tests, plus new tests for each rule: quotas, presets, rest advisory, Tutor policy, the 2100 date and awards.
-- Check each phase at 360×640 in light, dark and reduced motion, with no sideways scrolling.
-- Phases 1–3 need a signed-in session to test them.
-
-## Can't be confirmed from here
-- Render must enforce Free = no Tutor and keep the chat window rules.
-- A real Android phone is needed for the install prompt, status bar and keyboard.
-- Real Paystack payments and the return to the app afterwards.
+## Final report
+List each item with its status: done, verified already present, or blocked, with the reason. Name everything still unverified:
+- Render enforcing the Tutor and chat rules.
+- Physical Android behaviour: install, status bar and keyboard.
+- Real Paystack payments.
+- Signed-in flows not exercised.
