@@ -75,3 +75,10 @@
 - [x] Library offline badges/opening, Settings installation/offline list and dismissed-once install sheet.
 - [x] Run storage/update regressions, existing tests and 360px browser checks.
 - [ ] Published installed-device update/offline checks: requires publication and a real installed device; authenticated real-file checks require an authorized session.
+
+# Adaptive CGPA guidance (uploaded v2)
+- [ ] Phase 1: deterministic presets, exact bands, quota arithmetic, arbitration and tests.
+- [ ] Phase 2: owner-scoped telemetry, completion hooks, adaptive cards and safe launch intents.
+- [ ] Phase 3: weekly check-ins, re-entry, projections and completion cues.
+- [ ] Phase 4: behavioural milestones and repeat guards.
+- [ ] Verify full tests, current build, legacy plans and signed-in phone layouts.
