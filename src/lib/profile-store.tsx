@@ -4,6 +4,7 @@ import type { CatalogEntry, Level } from "./uni-data";
 import { advanceStudyStreak } from "./streak-state";
 import { chronological } from "./attempt-history";
 import { clearThumbnailCache } from "./document-preview-cache";
+import { clearAdaptiveTelemetry } from "./study-telemetry";
 import type { TutorSnapshot } from "./study-continuity";
 import { toast } from "sonner";
 import { SigningInScreen } from "@/components/signing-in";
@@ -1004,7 +1005,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       heardFromAuth = true;
       if (!session) {
         if (event === "SIGNED_OUT") {
-          if (storageOwnerIdRef.current) void clearThumbnailCache(storageOwnerIdRef.current);
+          if (storageOwnerIdRef.current) { void clearThumbnailCache(storageOwnerIdRef.current); clearAdaptiveTelemetry(storageOwnerIdRef.current); }
           setTutorSnapshot(null);
           parentRoutes.current.clear();
           const hadAccount = !!profileRef.current.identity;
@@ -1317,6 +1318,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     routeRef.current = { view: "home", activeCourseCode: null, activeAttemptId: null, activeDeckId: null };
     try {
       if (storageOwnerIdRef.current) {
+        clearAdaptiveTelemetry(storageOwnerIdRef.current);
         localStorage.removeItem(profileCacheKey(storageOwnerIdRef.current));
         localStorage.removeItem(`${KEY}:step:user:${storageOwnerIdRef.current}`);
       }

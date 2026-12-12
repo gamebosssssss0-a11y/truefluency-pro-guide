@@ -34,6 +34,7 @@ import { CgpaCoursePicker, useCgpaCourseSelection } from "@/components/cgpa-cour
 import { defaultMinutesForCount, MIN_QUESTIONS } from "@/components/mock-test-flow";
 import { canonicalCourseCode } from "@/lib/course-code";
 import { pushPlanHistory } from "@/lib/cloud-sync";
+import { AdaptiveCgpaGuidance } from "@/components/adaptive-cgpa-guidance";
 import {
   AlertCircle,
   BookOpen,
@@ -818,10 +819,11 @@ function PlanOutput({
       <div className="mt-3 flex items-start gap-2 rounded-2xl border border-primary/20 bg-primary/10 p-3.5 text-xs text-foreground">
         <Lock className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
-          Fixed plan: built for your {daysLeft}-day exam window. It stays the same to anchor your
-          routine. Recalculate anytime if your numbers change.
+          Your targets stay fixed. Today’s workload adapts to your practice.
         </p>
       </div>
+
+      <AdaptiveCgpaGuidance plan={plan} profile={profile} daysLeft={daysLeft} weakTopics={(code) => weakestTopicsForCourse(profile, code)} />
 
       {daysLeft === 0 || examDatePassed ? (
         <div className="mt-3 rounded-2xl border border-border bg-secondary/60 p-3.5 text-xs text-foreground">
@@ -885,14 +887,14 @@ function PlanOutput({
             days={schedule.volumeDays}
             description={
               topTwo.length
-                ? `Two practice sets per day on the top leverage courses: ${weakestFocus}.`
-                : "Two practice sets per day on the highest-leverage courses and their weakest topics."
+                ? `Follow Today’s Focus on the top leverage courses: ${weakestFocus}.`
+                : "Follow Today’s Focus on the highest-leverage courses and their weakest topics."
             }
-            target={`Target: ${2 * schedule.volumeDays} total mock sets.`}
+            target="Daily targets adapt to your practice."
             ifThen={
               topCourse
-                ? `If it is evening, do two practice sets on ${topCourse.code} weak topics.`
-                : "If it is evening, do two practice sets on the highest-leverage course’s weak topics."
+                ? `If it is evening, open ${topCourse.code} first.`
+                : "If it is evening, open your highest-leverage course first."
             }
           />
           <SchedulePhase
@@ -990,33 +992,6 @@ function PlanOutput({
                   </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-card/80 p-2.5">
-                    <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
-                      <Timer className="h-3 w-3" /> Reading
-                    </div>
-                    <div className="mt-0.5 text-sm font-semibold text-foreground">
-                      {course.dailyReadingMinutes} min/day
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-card/80 p-2.5">
-                    <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
-                      <BookOpen className="h-3 w-3" /> Mock quota
-                    </div>
-                    <div className="mt-0.5 text-sm font-semibold text-foreground">
-                      {course.dailyMockQuestions} questions/day
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-3 w-full border-accent/50 text-foreground"
-                  onClick={() => startPractice(course.code)}
-                >
-                  <Zap className="mr-1.5 h-3.5 w-3.5" /> Start {course.code} weak-topic practice
-                </Button>
               </div>
             );
           })}
@@ -1030,8 +1005,7 @@ function PlanOutput({
       <div className="mt-4 flex items-start gap-2 rounded-2xl border border-border bg-card p-3.5 text-xs text-muted-foreground">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-ink" />
         <p>
-          Plan targets and course priorities are fixed at calculation time. Practice accuracy shown
-          here can update, but it does not change this plan.
+          Grade targets are fixed at calculation time. Daily focus and workloads update from your practice.
         </p>
       </div>
 

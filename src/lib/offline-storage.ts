@@ -9,6 +9,7 @@ export interface OfflineFileRecord {
   userId: string; fileId: string; fileName: string; courseCode: string;
   sizeBytes: number; mimeType: string; cachedAt: number;
 }
+import { clearAdaptiveTelemetry, setAdaptiveOwner } from './study-telemetry';
 let owner: string | null = null;
 let generation = 0;
 let queue: Promise<unknown> = Promise.resolve();
@@ -59,6 +60,7 @@ export function boundedFiles(rows: OfflineFileRecord[]): OfflineFileRecord[] {
 export function setOfflineOwner(uid: string | null): void {
   if (owner === uid) return;
   const previous = owner; owner = uid; generation += 1;
+  setAdaptiveOwner(uid);
   if (previous) void clearStudentOfflineData(previous);
   changed();
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('tf-private-preview-clear'));
@@ -151,6 +153,7 @@ export async function clearOfflineAvatar(uid: string): Promise<void> {
   await serial(async () => { if (supported()) try { await (await caches.open(AVATAR_CACHE)).delete(key); } catch { /* best effort */ } });
 }
 export async function clearStudentOfflineData(uid: string): Promise<void> {
+  clearAdaptiveTelemetry(uid);
   await clearOfflineAvatar(uid);
   await serial(async () => {
     if (!supported()) return;

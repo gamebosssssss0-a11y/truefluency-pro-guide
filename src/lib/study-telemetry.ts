@@ -11,6 +11,7 @@ let activeOwner:string|null=null;
 const memory=new Map<string,AdaptiveTelemetry>();
 const key=(uid:string)=>`tf_adaptive_cgpa:${uid}`;
 export const emptyAdaptiveTelemetry=():AdaptiveTelemetry=>({__v:1,courses:{},lastWeeklyCheckInDate:null,intentionCue:null,earnedMilestones:[],dismissedWeeks:[],prescription:null});
+export const getAdaptiveOwner=()=>activeOwner;
 export function setAdaptiveOwner(uid:string|null){ if(activeOwner===uid)return; const old=activeOwner; activeOwner=uid; if(old)clearAdaptiveTelemetry(old); notify(); }
 function notify(){if(typeof window!=='undefined')window.dispatchEvent(new Event(ADAPTIVE_CHANGED));}
 export function readAdaptiveTelemetry(uid:string|null):AdaptiveTelemetry{

@@ -36,6 +36,8 @@ import { MockShareSheet } from "@/components/mock-share-sheet";
 import { MissedPractice } from "@/components/missed-practice";
 import { QuestionBoundary } from "@/components/question-boundary";
 import { missedQuestions } from "@/lib/attempt-history";
+import { getAdaptiveOwner, recordAdaptiveSessionCompletion } from "@/lib/study-telemetry";
+import { takeStudyLaunchIntent } from "@/lib/study-launch";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 // The analysis service accepts at most 60 questions per request.
@@ -601,7 +603,7 @@ export function MockConfigScreen() {
   const examDefaultsAppliedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!course || !access || remembered || examDefaultsAppliedFor.current === course.code) return;
+    if (!course || !access || remembered || launchIntent || examDefaultsAppliedFor.current === course.code) return;
     const isExam = access.tier === "exam";
     const isCoreAccess = access.tier === "core" || access.tier === "trial";
     if (!isExam && !isCoreAccess) return;
@@ -611,15 +613,16 @@ export function MockConfigScreen() {
     setMinutes(defaultMinutesForCount(defaultCount));
     setDifficulty(isExam ? "exam" : "challenging");
   }, [access?.tier, course?.code, remembered]);
-  const initialCount = QUESTION_OPTIONS.some((o) => o.count === (initial?.questionCount ?? FREE_MAX_QUESTIONS))
+  const [launchIntent] = useState(() => course ? takeStudyLaunchIntent(getAdaptiveOwner(), course.code) : null);
+  const initialCount = launchIntent?.count ?? (QUESTION_OPTIONS.some((o) => o.count === (initial?.questionCount ?? FREE_MAX_QUESTIONS))
     ? (initial?.questionCount ?? FREE_MAX_QUESTIONS)
-    : FREE_MAX_QUESTIONS;
+    : FREE_MAX_QUESTIONS);
   const [count, setCount] = useState(initialCount);
-  const [minutes, setMinutes] = useState(initial?.minutes ?? defaultMinutesForCount(initialCount));
+  const [minutes, setMinutes] = useState(launchIntent?.minutes ?? initial?.minutes ?? defaultMinutesForCount(initialCount));
   const [difficulty, setDifficulty] = useState<Difficulty>(initial?.difficulty ?? "balanced");
   // Tutor is open to every known plan; Free gets FREE_TUTOR_PER_DAY sessions a day and the SERVER counts them. Until the plan has loaded the picker waits (Exam mode).
   const tutorLocked = !canUseTutorMode(access?.tier);
-  const [mode, setMode] = useState<MockMode>(initial?.mode ?? "exam");
+  const [mode, setMode] = useState<MockMode>(launchIntent?.mode ?? initial?.mode ?? "exam");
   const [tutorStatus, setTutorStatus] = useState<TutorStatus | null>(null);
   useEffect(() => { if (tutorLocked) setMode("exam"); }, [tutorLocked]);
   useEffect(() => {
@@ -650,7 +653,7 @@ export function MockConfigScreen() {
   // A remembered non-empty topicFocus means "these were kept", so everything
   // else in today's topic list starts out excluded.
   const [excludedRaw, setExcluded] = useState<string[]>(() => {
-    const kept = initial?.topicFocus ?? [];
+    const kept = launchIntent?.topicFocus ?? initial?.topicFocus ?? [];
     return kept.length ? ALL_TOPICS.filter((t) => !kept.includes(t)) : [];
   });
   // The topic list only arrives after the readiness check, so restore a
@@ -659,7 +662,7 @@ export function MockConfigScreen() {
   useEffect(() => {
     if (restoredExclusions.current || ALL_TOPICS.length === 0) return;
     restoredExclusions.current = true;
-    const kept = initial?.topicFocus ?? [];
+    const kept = launchIntent?.topicFocus ?? initial?.topicFocus ?? [];
     if (kept.length) setExcluded(ALL_TOPICS.filter((t) => !kept.includes(t)));
   }, [ALL_TOPICS]);
   // Ignore exclusions for topics a re-analysis no longer lists.
@@ -680,7 +683,7 @@ export function MockConfigScreen() {
   }, [maxQuestionsPerSet, access?.tier, difficulty]);
 
   useEffect(() => {
-    setMinutes((m) => Math.max(15, Math.min(75, m)));
+    setMinutes((m) => Math.max(launchIntent ? 5 : 15, Math.min(75, m)));
   }, []);
 
   if (!course || !smart || readiness !== "ready") return null;
@@ -748,6 +751,9 @@ export function MockConfigScreen() {
           </div>
           <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Customize your test</h1>
           <p className="mt-1 text-sm text-muted-foreground">{course.name} · questions are drawn from the files you choose below.</p>
+          {launchIntent ? (
+            <p className="mt-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-foreground">Today’s CGPA plan: {Math.min(count, maxQuestionsPerSet)} questions{launchIntent.quick ? " · quick keep-warm" : ""}{launchIntent.diagnostic ? " · baseline" : ""}. Your plan limits still apply.</p>
+          ) : null}
           {defaults.toneLine ? (
             <p className="mt-2 text-[12px] italic text-muted-foreground">{defaults.toneLine}</p>
           ) : null}
@@ -1185,6 +1191,17 @@ export function MockRunScreen() {
       masteredCourses: mastered,
     });
     recordStudyActivity();
+    const adaptiveOwner = getAdaptiveOwner();
+    const answeredIndexes = questions.flatMap((_, i) => t.answers[i] === null || t.answers[i] === undefined ? [] : [i]);
+    if (adaptiveOwner && answeredIndexes.length > 0) {
+      const missedBefore = new Set(profile.attempts.filter((a) => canonicalCourseCode(a.courseCode) === canonicalCourseCode(t.courseCode)).flatMap((a) => (a.questions ?? []).flatMap((q, i) => a.answers?.[i] !== null && a.answers?.[i] !== undefined && a.answers[i] !== q.correct_index ? [q.question.trim().toLowerCase()] : [])));
+      recordAdaptiveSessionCompletion(adaptiveOwner, t.courseCode, {
+        id: attempt.id, date: attempt.submittedAt, mode: t.mode ?? "exam", timed: (t.mode ?? "exam") === "exam",
+        questionsAnswered: answeredIndexes.length, correct: answeredIndexes.filter((i) => t.answers[i] === questions[i]?.correct_index).length,
+        topic: [...topics].sort((a, b) => a.score - b.score)[0]?.topic ?? "",
+        fixedMistakeIds: answeredIndexes.flatMap((i) => { const q = questions[i]; const id = q?.question.trim().toLowerCase(); return q && id && t.answers[i] === q.correct_index && missedBefore.has(id) ? [id] : []; }),
+      });
+    }
 
     // The result is saved locally first; display it while cloud persistence and
     // the remaining follow-up work continue in the background.
